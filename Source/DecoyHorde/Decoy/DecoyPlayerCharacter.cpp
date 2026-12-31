@@ -2,6 +2,8 @@
 
 #include "DecoyPlayerCharacter.h"
 #include "DecoyGun.h"
+#include "DecoyNoise.h"
+#include "DecoyZombie.h"
 #include "Components/InputComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -43,6 +45,7 @@ void ADecoyPlayerCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	GetCharacterMovement()->MaxWalkSpeed = IsSprinting() ? SprintSpeed : WalkSpeed;
+	TickFootsteps(DeltaSeconds);
 
 	// the body mesh stays on the floor when the capsule shrinks, so lower the view separately
 	const float TargetDrop = IsCrouched() ? CrouchViewDrop : 0.0f;
@@ -63,6 +66,7 @@ void ADecoyPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 	PlayerInputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &ADecoyPlayerCharacter::DoSprintEnd);
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &ADecoyPlayerCharacter::DoCrouchToggle);
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ADecoyPlayerCharacter::DoReload);
+	PlayerInputComponent->BindKey(EKeys::H, IE_Pressed, this, &ADecoyPlayerCharacter::DoToggleDebug);
 }
 
 bool ADecoyPlayerCharacter::IsSprinting() const
@@ -105,6 +109,27 @@ void ADecoyPlayerCharacter::DoReload()
 	if (ADecoyGun* Gun = Cast<ADecoyGun>(CurrentWeapon))
 	{
 		Gun->Reload();
+	}
+}
+
+void ADecoyPlayerCharacter::DoToggleDebug()
+{
+	ADecoyZombie::bShowDebug = !ADecoyZombie::bShowDebug;
+}
+
+void ADecoyPlayerCharacter::TickFootsteps(float DeltaSeconds)
+{
+	if (IsDead() || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+
+	DistanceSinceStep += GetVelocity().Size2D() * DeltaSeconds;
+	if (DistanceSinceStep >= StepLength)
+	{
+		DistanceSinceStep = 0.0f;
+		const float NoiseRange = IsCrouched() ? CrouchNoiseRange : (IsSprinting() ? SprintNoiseRange : WalkNoiseRange);
+		DecoyNoise::Report(GetWorld(), GetActorLocation(), NoiseRange, EDecoyNoise::Footstep);
 	}
 }
 

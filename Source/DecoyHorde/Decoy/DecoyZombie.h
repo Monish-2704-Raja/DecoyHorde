@@ -4,11 +4,30 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "DecoyNoise.h"
 #include "DecoyZombie.generated.h"
 
+class AAIController;
+class AShooterCharacter;
 class UAnimSequence;
 
-/** Infected enemy. Phase 1: takes damage, staggers and dies. */
+UENUM(BlueprintType)
+enum class EDecoyZombieState : uint8
+{
+	Wander,
+	Investigate,
+	Search,
+	/** Smelled the player: turns towards them before the chase starts */
+	Notice,
+	Chase,
+	Hit,
+	Dead
+};
+
+/**
+ *  Infected enemy. Finds the player by hearing and smell, not by sight.
+ *  A gunshot pulls every zombie that hears it to the place where it was fired.
+ */
 UCLASS(abstract)
 class DECOYHORDE_API ADecoyZombie : public ACharacter
 {
@@ -30,32 +49,160 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Health", meta = (Units = "s"))
 	float BodyLifetime = 20.0f;
 
+	/** The player is smelled inside this distance */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
+	float SmellRadius = 500.0f;
+
+	/** Time spent turning towards the player before the chase */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
+	float NoticeTime = 1.0f;
+
+	/** A chasing zombie calls others inside this distance */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
+	float PackAlertRadius = 1000.0f;
+
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
+	float PackAlertInterval = 2.0f;
+
+	/** The chase ends when the player stays further away than this for LoseTime */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
+	float LoseRadius = 1200.0f;
+
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
+	float LoseTime = 3.0f;
+
+	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm/s"))
+	float WanderSpeed = 80.0f;
+
+	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm/s"))
+	float InvestigateSpeed = 220.0f;
+
+	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm/s"))
+	float ChaseSpeed = 380.0f;
+
+	/** How far it strolls from where it started. 0 keeps it in place */
+	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm"))
+	float WanderRadius = 500.0f;
+
+	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm"))
+	float SearchRadius = 400.0f;
+
+	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "s"))
+	float SearchTime = 8.0f;
+
+	UPROPERTY(EditAnywhere, Category="Attack")
+	float AttackDamage = 20.0f;
+
+	/** Distance between centres at which an attack starts */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "cm"))
+	float AttackRange = 150.0f;
+
+	/** The attack still lands if the player is inside this distance when the arm comes down */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "cm"))
+	float AttackReach = 190.0f;
+
+	/** Time from the start of the attack to the hit, so the player can step back */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "s"))
+	float AttackWindup = 0.5f;
+
+	/** Time from the start of one attack to the start of the next */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "s"))
+	float AttackInterval = 1.6f;
+
 	UPROPERTY(EditAnywhere, Category="Animation")
 	TArray<TObjectPtr<UAnimSequence>> StaggerAnims;
 
 	UPROPERTY(EditAnywhere, Category="Animation")
+	TArray<TObjectPtr<UAnimSequence>> AttackAnims;
+
+	UPROPERTY(EditAnywhere, Category="Animation")
 	FName AnimSlot = FName("DefaultSlot");
 
-	bool bDead = false;
-	float StaggerEndTime = -1.0f;
+	EDecoyZombieState State = EDecoyZombieState::Wander;
+	EDecoyZombieState StateAfterHit = EDecoyZombieState::Search;
+	double StateStartTime = 0.0;
+
+	/** Where the zombie started */
+	FVector HomeLocation = FVector::ZeroVector;
+
+	/** Where it is heading, or the last known place of the player */
+	FVector TargetLocation = FVector::ZeroVector;
+
+	double NextStrollTime = 0.0;
+	double NextPackAlertTime = 0.0;
+	double NextRepathTime = 0.0;
+	double LastNearPlayerTime = 0.0;
+	double NextAttackTime = 0.0;
+	double AttackHitTime = 0.0;
+	bool bAttacking = false;
+
+	/** What it is reacting to now */
+	EDecoyNoise CurrentLure = EDecoyNoise::None;
+
+	/** Last noise heard, for the debug view */
+	EDecoyNoise LastHeard = EDecoyNoise::None;
+	FVector LastHeardLocation = FVector::ZeroVector;
+	double LastHeardTime = 0.0;
 
 public:
 
+	/** Draws the smell ring, the state and the last noise of every zombie */
+	static bool bShowDebug;
+
 	ADecoyZombie();
 
+	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
-	UFUNCTION(BlueprintPure, Category="Health")
-	bool IsDead() const { return bDead; }
+	/** Called by DecoyNoise::Report when a noise is in range */
+	void HearNoise(const FVector& Location, EDecoyNoise Kind);
+
+	UFUNCTION(BlueprintPure, Category="AI")
+	EDecoyZombieState GetState() const { return State; }
+
+	UFUNCTION(BlueprintPure, Category="AI")
+	EDecoyNoise GetLastHeard() const { return LastHeard; }
+
+	UFUNCTION(BlueprintPure, Category="AI")
+	FVector GetTargetLocation() const { return TargetLocation; }
 
 	UFUNCTION(BlueprintPure, Category="Health")
-	bool IsStaggered() const;
+	bool IsDead() const { return State == EDecoyZombieState::Dead; }
+
+	UFUNCTION(BlueprintPure, Category="Health")
+	bool IsStaggered() const { return State == EDecoyZombieState::Hit; }
 
 	UFUNCTION(BlueprintPure, Category="Health")
 	float GetHealth() const { return Health; }
 
 protected:
 
-	virtual void Stagger();
-	virtual void Die(const FVector& Impulse, FName Bone);
+	virtual void BeginPlay() override;
+
+	void SetState(EDecoyZombieState NewState);
+	double TimeInState() const;
+
+	void TickWander();
+	void TickInvestigate();
+	void TickSearch();
+	void TickNotice(float DeltaSeconds, const AShooterCharacter* Player);
+	void TickChase(float DeltaSeconds, AShooterCharacter* Player);
+	void TickHit();
+
+	void StartAttack();
+	void LandAttack(AShooterCharacter* Player);
+
+	void Stagger();
+	void Die(const FVector& Impulse, FName Bone);
+
+	/** The living player, or null */
+	AShooterCharacter* FindPlayer() const;
+
+	AAIController* GetAI() const;
+	bool IsMoving() const;
+	void StopMoving();
+	void Stroll(const FVector& Center, float Radius);
+	void FaceTowards(const FVector& Location, float DeltaSeconds);
+	void PlayRandom(const TArray<TObjectPtr<UAnimSequence>>& Anims);
+	void DrawDebug() const;
 };

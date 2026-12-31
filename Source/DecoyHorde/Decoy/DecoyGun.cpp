@@ -2,6 +2,7 @@
 
 #include "DecoyGun.h"
 #include "DecoyHorde.h"
+#include "DecoyNoise.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -66,6 +67,9 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 			}
 		}
 	}
+
+	// after the hit, so that a wounded zombie also turns to where the shot came from
+	DecoyNoise::Report(GetWorld(), PawnOwner->GetActorLocation(), ShotNoiseRange, EDecoyNoise::Gunshot);
 
 	--CurrentBullets;
 

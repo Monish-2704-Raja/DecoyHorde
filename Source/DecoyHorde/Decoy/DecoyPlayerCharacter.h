@@ -29,6 +29,20 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm"))
 	float CrouchViewDrop = 60.0f;
 
+	/** Distance walked between two footstep noises */
+	UPROPERTY(EditAnywhere, Category="Noise", meta = (Units = "cm"))
+	float StepLength = 150.0f;
+
+	/** How far zombies hear footsteps */
+	UPROPERTY(EditAnywhere, Category="Noise", meta = (Units = "cm"))
+	float WalkNoiseRange = 700.0f;
+
+	UPROPERTY(EditAnywhere, Category="Noise", meta = (Units = "cm"))
+	float SprintNoiseRange = 1400.0f;
+
+	UPROPERTY(EditAnywhere, Category="Noise", meta = (Units = "cm"))
+	float CrouchNoiseRange = 200.0f;
+
 	/** Weapon given to the player at the start of the round */
 	UPROPERTY(EditAnywhere, Category="Weapons")
 	TSubclassOf<AShooterWeapon> StartingWeaponClass;
@@ -36,6 +50,7 @@ protected:
 	bool bWantsToSprint = false;
 	float FirstPersonMeshBaseZ = 0.0f;
 	float CurrentViewDrop = 0.0f;
+	float DistanceSinceStep = 0.0f;
 
 public:
 
@@ -58,6 +73,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void DoReload();
 
+	/** Shows or hides what the zombies smell and hear */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void DoToggleDebug();
+
+	UFUNCTION(BlueprintPure, Category="Health")
+	float GetHealth() const { return CurrentHP; }
+
 	UFUNCTION(BlueprintPure, Category="Weapons")
 	AShooterWeapon* GetCurrentWeapon() const;
 
@@ -67,4 +89,5 @@ protected:
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 
 	void GiveStartingWeapon();
+	void TickFootsteps(float DeltaSeconds);
 };
