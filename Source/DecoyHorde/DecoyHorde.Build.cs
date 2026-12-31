@@ -26,6 +26,7 @@ public class DecoyHorde : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"DecoyHorde",
+			"DecoyHorde/Decoy",
 			"DecoyHorde/Variant_Horror",
 			"DecoyHorde/Variant_Horror/UI",
 			"DecoyHorde/Variant_Shooter",
