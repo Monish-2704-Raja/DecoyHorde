@@ -16,6 +16,7 @@ enum class EDecoyPuff : uint8
 	Spark,
 	Chip,
 	Shell,
+	Fire,
 	Count
 };
 
@@ -52,6 +53,8 @@ class DECOYHORDE_API ADecoyFx : public AActor
 	TArray<FPuff> Puffs[static_cast<int32>(EDecoyPuff::Count)];
 	int32 NextPuff[static_cast<int32>(EDecoyPuff::Count)] = {};
 	float FlashLeft = 0.0f;
+	float FlashTotal = 0.05f;
+	float FlashPeak = 0.0f;
 
 	FPuff& Add(EDecoyPuff Kind);
 
@@ -65,6 +68,11 @@ public:
 	void EjectShell(const FVector& Location, const FVector& Right, const FVector& Inherit, bool bBig);
 	void BulletImpact(const FHitResult& Hit, const FVector& Direction);
 	void BloodHit(const FVector& Location, const FVector& Direction, bool bHeadshot);
+
+	/** Fireball, smoke, sparks, chips and a scorch mark */
+	void Explosion(const FVector& Center);
+	void Smoke(const FVector& Location, float Alpha, float Size);
+	void Ember(const FVector& Location);
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;

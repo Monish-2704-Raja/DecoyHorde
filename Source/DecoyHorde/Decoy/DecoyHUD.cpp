@@ -2,6 +2,7 @@
 
 #include "DecoyHUD.h"
 #include "DecoyGun.h"
+#include "DecoyInteract.h"
 #include "DecoyPlayerCharacter.h"
 #include "DecoyRound.h"
 #include "CanvasItem.h"
@@ -80,6 +81,15 @@ void ADecoyHUD::NotifyHitMarker(bool bKill)
 	bHitMarkerKill = bKill;
 }
 
+void ADecoyHUD::AddMessage(const FString& Text)
+{
+	Messages.Emplace(Text, GetWorld()->GetRealTimeSeconds());
+	if (Messages.Num() > 4)
+	{
+		Messages.RemoveAt(0);
+	}
+}
+
 void ADecoyHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -148,7 +158,8 @@ void ADecoyHUD::DrawHowTo(float T)
 		{ TEXT("R"), TEXT("Reload") },
 		{ TEXT("SHIFT"), TEXT("Sprint. Loud") },
 		{ TEXT("C"), TEXT("Crouch. Quiet") },
-		{ TEXT("1  /  WHEEL"), TEXT("Switch gun") },
+		{ TEXT("1  2  3"), TEXT("Pistol, shotgun, rifle. Or the wheel") },
+		{ TEXT("E"), TEXT("Use: car alarm, generator") },
 		{ TEXT("H"), TEXT("Show what they smell and hear") },
 		{ TEXT("ESC"), TEXT("Back to title") } };
 	float Y = 268.0f;
@@ -161,9 +172,10 @@ void ADecoyHUD::DrawHowTo(float T)
 	const float X2 = FMath::Max(W * 0.53f, 900.0f);
 	const TCHAR* Rules[][2] = {
 		{ TEXT("THEY HEAR"), TEXT("Every shot pulls them to where you fired it.") },
-		{ TEXT("THEY SMELL"), TEXT("Inside 5 metres they turn, and one second later they run.") },
+		{ TEXT("THEY SEE"), TEXT("10 metres in front of them. Crouching halves it.") },
+		{ TEXT("THEY SMELL"), TEXT("Inside 5 metres they know you are there, even from behind.") },
 		{ TEXT("AIM HIGH"), TEXT("The head kills at once. The body takes three.") },
-		{ TEXT("3 MINUTES"), TEXT("Reach the gate at the end of the street before time runs out.") },
+		{ TEXT("TWO STAGES"), TEXT("The street, then the freight yard. Each has its own clock.") },
 		{ TEXT("BE THE DECOY"), TEXT("You cannot shoot them all. Make noise somewhere else, then go.") } };
 	Y = 268.0f;
 	for (const auto& Row : Rules)
@@ -188,12 +200,40 @@ void ADecoyHUD::DrawPlay(const ADecoyRound& Round, const ADecoyPlayerCharacter& 
 	const float Slide = (1.0f - Ramp(StageT, 0.2f, 0.7f)) * 30.0f;
 	const float In = Ramp(StageT, 0.2f, 0.7f);
 	Box(Margin, 64.0f, 3.0f, 62.0f * In, Blood);
-	Write(FString::Printf(TEXT("STAGE %d OF 4"), Round.GetStage()), Margin + 18.0f - Slide, 60.0f, Font(TEXT("Bold"), 17.0f, 260), Fade(Dim, In));
+	Write(FString::Printf(TEXT("STAGE %d OF 2   %s   %d / 4"), Round.IsDepot() ? 2 : 1, Round.IsDepot() ? TEXT("THE FREIGHT YARD") : TEXT("THE STREET"), Round.GetStage()), Margin + 18.0f - Slide, 60.0f, Font(TEXT("Bold"), 17.0f, 260), Fade(Dim, In));
 	Write(Round.GetObjective().ToString(), Margin + 18.0f - Slide, 86.0f, Font(TEXT("Regular"), 27.0f), Fade(Bone, In));
 
 	// the hint stays for a while, low in the middle
 	const float HintAlpha = Ramp(StageT, 1.0f, 0.6f) * (1.0f - Ramp(StageT, 9.0f, 1.0f));
 	Write(Round.GetHint().ToString(), W * 0.5f, 862.0f, Font(TEXT("Regular"), 24.0f), Fade(Bone, HintAlpha), 0.5f);
+
+	// the yard gate on its way up
+	if (Round.IsDepot() && Round.GetStage() == 3)
+	{
+		const float Open = Round.GetGateProgress();
+		Write(FString::Printf(TEXT("GATE  %d %%"), FMath::FloorToInt(Open * 100.0f)), W * 0.5f, 138.0f, Font(TEXT("Bold"), 17.0f, 260), Bone, 0.5f);
+		Box(W * 0.5f - 170.0f, 166.0f, 340.0f, 5.0f, FLinearColor(0.02f, 0.02f, 0.02f, 0.65f));
+		Box(W * 0.5f - 170.0f, 166.0f, 340.0f * Open, 5.0f, Bone);
+	}
+
+	// what E does here
+	if (const ADecoyUsable* Thing = Player.GetFocus())
+	{
+		const FString Text = FString::Printf(TEXT("E    %s"), *Thing->GetPrompt());
+		const FSlateFontInfo Info = Font(TEXT("Bold"), 20.0f, 160);
+		const float Width = Measure(Text, Info).X + 44.0f;
+		Box(W * 0.5f - Width * 0.5f, 646.0f, Width, 46.0f, FLinearColor(0.01f, 0.01f, 0.01f, 0.6f));
+		Box(W * 0.5f - Width * 0.5f, 646.0f, 3.0f, 46.0f, Blood);
+		Write(Text, W * 0.5f, 654.0f, Info, Bone, 0.5f);
+	}
+
+	// what was picked up, newest at the bottom
+	Messages.RemoveAll([Now](const TPair<FString, double>& Line) { return Now - Line.Value > 3.4; });
+	for (int32 i = 0; i < Messages.Num(); ++i)
+	{
+		const float Age = Now - Messages[i].Value;
+		Write(Messages[i].Key, W - Margin, H - 250.0f - (Messages.Num() - 1 - i) * 32.0f, Font(TEXT("Bold"), 20.0f, 120), Fade(Bone, Ramp(Age, 0.0f, 0.15f) * (1.0f - Ramp(Age, 2.6f, 0.8f))), 1.0f);
+	}
 
 	// timer, top centre
 	const float Left = Round.GetTimeLeft();
@@ -225,9 +265,10 @@ void ADecoyHUD::DrawPlay(const ADecoyRound& Round, const ADecoyPlayerCharacter& 
 		const int32 Rounds = Gun->GetRoundsInMagazine();
 		const FString Spare = FString::FromInt(Gun->GetSpareRounds());
 		const FSlateFontInfo Small = Font(TEXT("Light"), 34.0f);
+		const float Wider = Spare.Len() > 2 ? 20.0f * (Spare.Len() - 2) : 0.0f;
 		Write(Spare, Right, BarY - 32.0f, Small, Dim, 1.0f);
-		Write(FString::FromInt(Rounds), Right - 74.0f, BarY - 70.0f, Font(TEXT("Light"), 76.0f), Rounds > 0 ? Bone : FLinearColor(0.85f, 0.07f, 0.04f), 1.0f);
-		Box(Right - 62.0f, BarY - 46.0f, 2.0f, 52.0f, Fade(Blood, 0.9f));
+		Write(FString::FromInt(Rounds), Right - 74.0f - Wider, BarY - 70.0f, Font(TEXT("Light"), 76.0f), Rounds > 0 ? Bone : FLinearColor(0.85f, 0.07f, 0.04f), 1.0f);
+		Box(Right - 62.0f - Wider, BarY - 46.0f, 2.0f, 52.0f, Fade(Blood, 0.9f));
 		Write(Gun->IsReloading() ? TEXT("RELOADING") : Gun->GetDisplayName().ToUpper(), Right, BarY - 96.0f, Font(TEXT("Bold"), 17.0f, 260), Dim, 1.0f);
 		if (Rounds == 0 && !Gun->IsReloading())
 		{
@@ -264,11 +305,12 @@ void ADecoyHUD::DrawPlay(const ADecoyRound& Round, const ADecoyPlayerCharacter& 
 
 void ADecoyHUD::DrawEnd(const ADecoyRound& Round, float T)
 {
-	const bool bWon = Round.GetPhase() == EDecoyPhase::Won;
+	const bool bCleared = Round.GetPhase() == EDecoyPhase::Cleared;
+	const bool bWon = Round.GetPhase() == EDecoyPhase::Won || bCleared;
 	Shade((bWon ? 0.72f : 0.8f) * Ramp(T, 0.0f, 1.2f));
 
 	const float X = 150.0f;
-	Write(bWon ? TEXT("YOU GOT OUT") : Round.GetTimeLeft() > 0.0f ? TEXT("YOU DIED") : TEXT("TOO LATE"), X - 6.0f, 400.0f, Font(TEXT("Bold"), 132.0f, 70), Fade(bWon ? Bone : FLinearColor(0.72f, 0.03f, 0.02f), Ramp(T, 0.5f, 1.0f)));
+	Write(bCleared ? TEXT("STAGE 1 CLEAR") : bWon ? TEXT("YOU GOT OUT") : Round.GetTimeLeft() > 0.0f ? TEXT("YOU DIED") : TEXT("TOO LATE"), X - 6.0f, 400.0f, Font(TEXT("Bold"), 132.0f, 70), Fade(bWon ? Bone : FLinearColor(0.72f, 0.03f, 0.02f), Ramp(T, 0.5f, 1.0f)));
 	Box(X, 576.0f, 430.0f * Ramp(T, 1.0f, 0.8f), 3.0f, Blood);
 	const float A = Ramp(T, 1.2f, 0.7f);
 	Write(Round.GetEndReason(), X, 598.0f, Font(TEXT("Light"), 34.0f), Fade(Bone, A));
@@ -283,6 +325,10 @@ void ADecoyHUD::DrawEnd(const ADecoyRound& Round, float T)
 	}
 
 	const float Pulse = 0.65f + 0.35f * FMath::Sin(T * 2.2f);
-	Write(TEXT("ENTER   RETRY"), X, 896.0f, Font(TEXT("Bold"), 22.0f, 220), Fade(Bone, Ramp(T, 1.6f, 0.6f) * Pulse));
-	Write(TEXT("ESC   TITLE"), X + 330.0f, 896.0f, Font(TEXT("Regular"), 22.0f, 220), Fade(Dim, Ramp(T, 1.6f, 0.6f)));
+	if (bCleared)
+	{
+		Write(TEXT("Next: the freight yard. You keep your guns, ammunition and health."), X, 800.0f, Font(TEXT("Regular"), 24.0f), Fade(Dim, A));
+	}
+	Write(bCleared ? TEXT("ENTER   CONTINUE") : bWon ? TEXT("ENTER   PLAY AGAIN") : TEXT("ENTER   RETRY"), X, 896.0f, Font(TEXT("Bold"), 22.0f, 220), Fade(Bone, Ramp(T, 1.6f, 0.6f) * Pulse));
+	Write(TEXT("ESC   TITLE"), X + 400.0f, 896.0f, Font(TEXT("Regular"), 22.0f, 220), Fade(Dim, Ramp(T, 1.6f, 0.6f)));
 }

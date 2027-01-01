@@ -22,6 +22,9 @@ public:
 
 	void NotifyHitMarker(bool bKill);
 
+	/** A short line above the ammunition: what was picked up */
+	void AddMessage(const FString& Text);
+
 protected:
 
 	/** The engine's Roboto faces as a font object, which is what the canvas can draw */
@@ -34,6 +37,7 @@ protected:
 	float SmoothHealth = 1.0f;
 	double HitMarkerTime = -10.0;
 	bool bHitMarkerKill = false;
+	TArray<TPair<FString, double>> Messages;
 
 	FSlateFontInfo Font(const TCHAR* Style, float Size, int32 Spacing = 0) const;
 	FVector2D Measure(const FString& Text, const FSlateFontInfo& Info) const;

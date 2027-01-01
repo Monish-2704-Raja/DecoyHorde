@@ -6,7 +6,10 @@
 #include "ShooterCharacter.h"
 #include "DecoyPlayerCharacter.generated.h"
 
+class ADecoyGun;
+class ADecoyUsable;
 class AShooterWeapon;
+struct FDecoyLoadout;
 class USpotLightComponent;
 
 /** First person player: walk, sprint, crouch, reload. Starts with a pistol. */
@@ -65,6 +68,20 @@ protected:
 	FVector2D GunView = FVector2D::ZeroVector;
 	float CurrentViewDrop = 0.0f;
 	float DistanceSinceStep = 0.0f;
+	float ShakeAmount = 0.0f;
+
+	/** Ammunition found before the gun for it, by slot */
+	int32 Pending[4] = {};
+
+	/** What E would use now */
+	TWeakObjectPtr<ADecoyUsable> Focus;
+
+	ADecoyGun* GunInSlot(int32 Slot) const;
+	void SelectSlot(int32 Slot);
+	void SelectPistol() { SelectSlot(1); }
+	void SelectShotgun() { SelectSlot(2); }
+	void SelectRifle() { SelectSlot(3); }
+	void TickFocus();
 
 public:
 
@@ -98,8 +115,28 @@ public:
 	float GetAimSpread() const { return SmoothSpread; }
 
 	/** Called by the gun for each shot and reload */
-	void OnShotFired(bool bHeavy, bool bHitZombie, bool bKilled);
+	void OnShotFired(float Kick, bool bHitZombie, bool bKilled);
 	void OnReload(float Seconds);
+
+	/** Uses the thing in front: car alarm, generator */
+	void DoUse();
+	ADecoyUsable* GetFocus() const { return Focus.Get(); }
+
+	void AddAmmo(int32 Slot, int32 Rounds);
+	int32 GetPending(int32 Slot) const { return Pending[FMath::Clamp(Slot, 0, 3)]; }
+
+	/** Gives the gun, or ammunition for it when it is already there. Returns the message for the screen */
+	FString TakeWeapon(const TSubclassOf<AShooterWeapon>& WeaponClass);
+
+	/** False if the player is not hurt */
+	bool Heal(float Points);
+
+	void Shake(float Strength) { ShakeAmount = FMath::Max(ShakeAmount, Strength); }
+
+	/** A short message on the screen */
+	void Tell(const FString& Text) const;
+
+	void SaveLoadout(FDecoyLoadout& Out) const;
 
 	virtual float TakeDamage(float Damage, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	virtual void PlayFiringMontage(UAnimMontage* Montage) override;

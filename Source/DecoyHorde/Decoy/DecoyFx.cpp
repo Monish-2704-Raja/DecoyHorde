@@ -39,7 +39,7 @@ void ADecoyFx::BeginPlay()
 {
 	Super::BeginPlay();
 
-	const TCHAR* Materials[] = { TEXT("M_FxSmoke"), TEXT("M_FxBlood"), TEXT("M_FxSpark"), TEXT("M_Concrete"), TEXT("M_Brass") };
+	const TCHAR* Materials[] = { TEXT("M_FxSmoke"), TEXT("M_FxBlood"), TEXT("M_FxSpark"), TEXT("M_Concrete"), TEXT("M_Brass"), TEXT("M_FxFire") };
 	for (int32 Kind = 0; Kind < static_cast<int32>(EDecoyPuff::Count); ++Kind)
 	{
 		Puffs[Kind].SetNum(PoolSize);
@@ -80,6 +80,8 @@ void ADecoyFx::MuzzleFlash(const FVector& Muzzle, const FVector& Direction, bool
 	Flash->SetIntensity(bBig ? 20000.0f : 10000.0f);
 	Flash->SetVisibility(true);
 	FlashLeft = bBig ? 0.07f : 0.05f;
+	FlashTotal = 0.0f;
+	Flash->SetAttenuationRadius(1400.0f);
 
 	for (int32 i = 0; i < (bBig ? 7 : 4); ++i)
 	{
@@ -180,6 +182,87 @@ void ADecoyFx::BloodHit(const FVector& Location, const FVector& Direction, bool 
 	UDecoyAssets::PlayAt(this, TEXT("S_Flesh"), 3, Location, bHeadshot ? 1.0f : 0.75f);
 }
 
+void ADecoyFx::Explosion(const FVector& Center)
+{
+	Flash->SetWorldLocation(Center + FVector(0.0, 0.0, 60.0));
+	FlashPeak = 90000.0f;
+	Flash->SetIntensity(FlashPeak);
+	Flash->SetAttenuationRadius(2600.0f);
+	Flash->SetVisibility(true);
+	FlashLeft = FlashTotal = 0.55f;
+
+	for (int32 i = 0; i < 16; ++i)
+	{
+		FPuff& Ball = Add(EDecoyPuff::Fire);
+		Ball.Location = Center + FMath::VRand() * 35.0f;
+		Ball.Velocity = FMath::VRand() * FMath::FRandRange(80.0f, 420.0f) + FVector(0.0, 0.0, 190.0);
+		Ball.Drag = 3.2f;
+		Ball.Life = FMath::FRandRange(0.35f, 0.85f);
+		Ball.StartSize = FMath::FRandRange(50.0f, 90.0f);
+		Ball.EndSize = FMath::FRandRange(190.0f, 320.0f);
+	}
+	for (int32 i = 0; i < 16; ++i)
+	{
+		FPuff& Cloud = Add(EDecoyPuff::Smoke);
+		Cloud.Location = Center + FMath::VRand() * 60.0f + FVector(0.0, 0.0, 40.0);
+		Cloud.Velocity = FMath::VRand() * FMath::FRandRange(40.0f, 260.0f) + FVector(0.0, 0.0, FMath::FRandRange(80.0f, 240.0f));
+		Cloud.Drag = 1.3f;
+		Cloud.Life = FMath::FRandRange(2.0f, 4.5f);
+		Cloud.StartSize = 90.0f;
+		Cloud.EndSize = FMath::FRandRange(300.0f, 520.0f);
+		Cloud.Alpha = 0.55f;
+	}
+	for (int32 i = 0; i < 30; ++i)
+	{
+		FPuff& Spark = Add(EDecoyPuff::Spark);
+		Spark.Location = Center;
+		Spark.Velocity = FMath::VRand() * FMath::FRandRange(300.0f, 1300.0f) + FVector(0.0, 0.0, 250.0);
+		Spark.Life = FMath::FRandRange(0.4f, 1.3f);
+		Spark.StartSize = 4.5f;
+		Spark.EndSize = 0.8f;
+		Spark.Gravity = 800.0f;
+	}
+	for (int32 i = 0; i < 20; ++i)
+	{
+		FPuff& Chip = Add(EDecoyPuff::Chip);
+		Chip.Location = Center;
+		Chip.Velocity = FMath::VRand() * FMath::FRandRange(200.0f, 800.0f) + FVector(0.0, 0.0, 300.0);
+		Chip.Spin = FRotator(700.0f, 500.0f, 300.0f);
+		Chip.Life = 3.5f;
+		Chip.StartSize = Chip.EndSize = FMath::FRandRange(3.0f, 10.0f);
+		Chip.Gravity = 980.0f;
+	}
+
+	FHitResult Floor;
+	UMaterialInterface* Scorch = UDecoyAssets::Material(this, TEXT("M_DecalScorch"));
+	if (Scorch && GetWorld()->LineTraceSingleByObjectType(Floor, Center, Center - FVector(0.0, 0.0, 250.0), FCollisionObjectQueryParams(ECC_WorldStatic)))
+	{
+		UGameplayStatics::SpawnDecalAtLocation(this, Scorch, FVector(30.0, 170.0, 170.0), Floor.ImpactPoint, FRotator(-90.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), 0.0f);
+	}
+}
+
+void ADecoyFx::Smoke(const FVector& Location, float Alpha, float Size)
+{
+	FPuff& Puff = Add(EDecoyPuff::Smoke);
+	Puff.Location = Location + FMath::VRand() * 4.0f;
+	Puff.Velocity = FVector(FMath::FRandRange(-12.0f, 12.0f), FMath::FRandRange(-12.0f, 12.0f), FMath::FRandRange(50.0f, 85.0f));
+	Puff.Life = FMath::FRandRange(1.6f, 2.6f);
+	Puff.StartSize = Size * 0.3f;
+	Puff.EndSize = Size * 1.7f;
+	Puff.Alpha = Alpha;
+}
+
+void ADecoyFx::Ember(const FVector& Location)
+{
+	FPuff& Spark = Add(EDecoyPuff::Spark);
+	Spark.Location = Location + FMath::VRand() * 10.0f;
+	Spark.Velocity = FVector(FMath::FRandRange(-45.0f, 45.0f), FMath::FRandRange(-45.0f, 45.0f), FMath::FRandRange(70.0f, 170.0f));
+	Spark.Life = FMath::FRandRange(0.7f, 1.6f);
+	Spark.StartSize = 1.1f;
+	Spark.EndSize = 0.3f;
+	Spark.Gravity = -20.0f;
+}
+
 void ADecoyFx::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -187,6 +270,11 @@ void ADecoyFx::Tick(float DeltaSeconds)
 	if (FlashLeft > 0.0f)
 	{
 		FlashLeft -= DeltaSeconds;
+		if (FlashTotal > 0.0f)
+		{
+			// an explosion dies down; a shot is simply on or off
+			Flash->SetIntensity(FlashPeak * FMath::Square(FMath::Max(FlashLeft, 0.0f) / FlashTotal));
+		}
 		if (FlashLeft <= 0.0f)
 		{
 			Flash->SetVisibility(false);

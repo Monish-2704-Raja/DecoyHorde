@@ -36,6 +36,7 @@ protected:
 	double NextShotTime = 0.0;
 	double NextClickTime = 0.0;
 	double NextPathTime = 0.0;
+	double LastGoTime = 0.0;
 	double StuckTime = 0.0;
 	FVector StuckLocation = FVector::ZeroVector;
 	TArray<FVector> Path;
@@ -57,7 +58,34 @@ protected:
 	void PlayWin(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	void PlayDeath(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	void PlaySiege(float DeltaSeconds);
+
+	/** The same for the second level */
+	void PlayYard(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
+
+	/** Car alarm, barrel, every pickup, all three guns */
+	void PlayInteract(ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	void Tour();
+
+	/** Something solid: an upright box that no body may ever be inside */
+	struct FSolid
+	{
+		FString Name;
+		TWeakObjectPtr<AActor> Actor;
+		FTransform Frame;
+		FVector Half;
+		float Top = 0.0f;
+	};
+	TArray<FSolid> Solids;
+	TSet<FString> Inside;
+	int32 PushIndex = -1;
+	int32 PushRuns = 0;
+	double PushStart = 0.0;
+	FVector PushWay = FVector::ZeroVector;
+	void FindSolids();
+	/** In every plan: logs any player or zombie that is inside something solid */
+	void WatchSolids();
+	/** Runs the player into every solid thing from eight sides */
+	void PlayPush(ADecoyPlayerCharacter& Player);
 	/** Close pictures of hits, attacks, the debug ring, the shotgun and reloading */
 	void PlayAction(ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	ADecoyZombie* Nearest(const FVector& From, float Range) const;

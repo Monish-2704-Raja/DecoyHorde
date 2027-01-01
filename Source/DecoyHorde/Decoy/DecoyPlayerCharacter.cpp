@@ -1,7 +1,12 @@
 // Decoy: Horde Protocol
 
 #include "DecoyPlayerCharacter.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
 #include "DecoyGun.h"
+#include "DecoyHorde.h"
+#include "DecoyInteract.h"
+#include "EngineUtils.h"
 #include "DecoyNoise.h"
 #include "DecoyAssets.h"
 #include "DecoyHUD.h"
@@ -71,9 +76,182 @@ void ADecoyPlayerCharacter::BeginPlay()
 
 void ADecoyPlayerCharacter::GiveStartingWeapon()
 {
-	if (StartingWeaponClass && !IsDead())
+	if (IsDead())
+	{
+		return;
+	}
+
+	// in the second level the player still has what was carried out of the first
+	const ADecoyRound* Round = ADecoyRound::Get(this);
+	const UDecoyAssets* Assets = UDecoyAssets::Get(this);
+	if (Round && Round->IsDepot() && Assets && Assets->Loadout.bValid)
+	{
+		const FDecoyLoadout& Kept = Assets->Loadout;
+		for (const FDecoySavedGun& Saved : Kept.Guns)
+		{
+			AddWeaponClass(Saved.Class);
+			if (ADecoyGun* Gun = Cast<ADecoyGun>(FindWeaponOfType(Saved.Class)))
+			{
+				Gun->Restore(Saved.Loaded, Saved.Spare);
+			}
+		}
+		for (int32 i = 0; i < 4; ++i)
+		{
+			Pending[i] = Kept.Pending[i];
+		}
+		CurrentHP = FMath::Clamp(Kept.Health, 60.0f, 100.0f);
+		SelectSlot(Kept.Current);
+		return;
+	}
+	if (StartingWeaponClass)
 	{
 		AddWeaponClass(StartingWeaponClass);
+	}
+}
+
+ADecoyGun* ADecoyPlayerCharacter::GunInSlot(int32 Slot) const
+{
+	for (AShooterWeapon* Weapon : OwnedWeapons)
+	{
+		ADecoyGun* Gun = Cast<ADecoyGun>(Weapon);
+		if (Gun && Gun->GetSlot() == Slot)
+		{
+			return Gun;
+		}
+	}
+	return nullptr;
+}
+
+void ADecoyPlayerCharacter::SelectSlot(int32 Slot)
+{
+	ADecoyGun* Gun = GunInSlot(Slot);
+	if (Gun && Gun != CurrentWeapon && !IsDead())
+	{
+		if (CurrentWeapon)
+		{
+			CurrentWeapon->DeactivateWeapon();
+		}
+		CurrentWeapon = Gun;
+		CurrentWeapon->ActivateWeapon(PlayerTag);
+	}
+}
+
+void ADecoyPlayerCharacter::AddAmmo(int32 Slot, int32 Rounds)
+{
+	if (ADecoyGun* Gun = GunInSlot(Slot))
+	{
+		Gun->AddSpare(Rounds);
+	}
+	else if (Slot >= 1 && Slot <= 3)
+	{
+		Pending[Slot] += Rounds;
+	}
+}
+
+FString ADecoyPlayerCharacter::TakeWeapon(const TSubclassOf<AShooterWeapon>& WeaponClass)
+{
+	if (!WeaponClass)
+	{
+		return FString();
+	}
+	if (ADecoyGun* Owned = Cast<ADecoyGun>(FindWeaponOfType(WeaponClass)))
+	{
+		Owned->AddSpare(Owned->GetMagazineSize());
+		return FString::Printf(TEXT("+%d ROUNDS FOR THE %s"), Owned->GetMagazineSize(), *Owned->GetDisplayName().ToUpper());
+	}
+	AddWeaponClass(WeaponClass);
+	ADecoyGun* Gun = Cast<ADecoyGun>(FindWeaponOfType(WeaponClass));
+	if (!Gun)
+	{
+		return FString();
+	}
+	const int32 Slot = FMath::Clamp(Gun->GetSlot(), 1, 3);
+	Gun->AddSpare(Pending[Slot]);
+	Pending[Slot] = 0;
+	return FString::Printf(TEXT("%s   -   KEY %d"), *Gun->GetDisplayName().ToUpper(), Slot);
+}
+
+bool ADecoyPlayerCharacter::Heal(float Points)
+{
+	if (IsDead() || CurrentHP >= 99.5f)
+	{
+		return false;
+	}
+	CurrentHP = FMath::Min(100.0f, CurrentHP + Points);
+	return true;
+}
+
+void ADecoyPlayerCharacter::Tell(const FString& Text) const
+{
+	const APlayerController* PC = Cast<APlayerController>(Controller);
+	if (ADecoyHUD* HUD = PC ? PC->GetHUD<ADecoyHUD>() : nullptr)
+	{
+		HUD->AddMessage(Text);
+	}
+}
+
+void ADecoyPlayerCharacter::SaveLoadout(FDecoyLoadout& Out) const
+{
+	Out = FDecoyLoadout();
+	Out.bValid = true;
+	Out.Health = CurrentHP;
+	for (AShooterWeapon* Weapon : OwnedWeapons)
+	{
+		if (const ADecoyGun* Gun = Cast<ADecoyGun>(Weapon))
+		{
+			FDecoySavedGun& Saved = Out.Guns.AddDefaulted_GetRef();
+			Saved.Class = Gun->GetClass();
+			Saved.Loaded = Gun->GetRoundsInMagazine();
+			Saved.Spare = Gun->GetSpareRounds();
+			if (Gun == CurrentWeapon)
+			{
+				Out.Current = Gun->GetSlot();
+			}
+		}
+	}
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Out.Pending[i] = Pending[i];
+	}
+}
+
+void ADecoyPlayerCharacter::TickFocus()
+{
+	Focus = nullptr;
+	const ADecoyRound* Round = ADecoyRound::Get(this);
+	if (IsDead() || !Round || Round->GetPhase() != EDecoyPhase::Playing)
+	{
+		return;
+	}
+	const FVector Eye = GetFirstPersonCameraComponent()->GetComponentLocation();
+	const FVector View = GetBaseAimRotation().Vector();
+	float Best = 1e6f;
+	for (TActorIterator<ADecoyUsable> It(GetWorld()); It; ++It)
+	{
+		if (!It->CanUse())
+		{
+			continue;
+		}
+		const FVector Near = It->NearestPoint(GetActorLocation());
+		const float Distance = FVector::Dist2D(Near, GetActorLocation());
+		const FVector Middle = It->GetComponentsBoundingBox().GetCenter();
+		const bool bLooking = ((Near - Eye).GetSafeNormal2D() | View.GetSafeNormal2D()) > 0.55 || ((Middle - Eye).GetSafeNormal2D() | View.GetSafeNormal2D()) > 0.75;
+		if (Distance < It->UseRange && Distance < Best && bLooking)
+		{
+			Best = Distance;
+			Focus = *It;
+		}
+	}
+}
+
+void ADecoyPlayerCharacter::DoUse()
+{
+	TickFocus();
+	if (ADecoyUsable* Thing = Focus.Get())
+	{
+		UDecoyAssets::Play2D(this, TEXT("S_Click"), 0, 0.8f);
+		Thing->Use(*this);
+		Focus = nullptr;
 	}
 }
 
@@ -84,6 +262,7 @@ void ADecoyPlayerCharacter::Tick(float DeltaSeconds)
 	GetCharacterMovement()->MaxWalkSpeed = IsSprinting() ? SprintSpeed : WalkSpeed;
 	TickFootsteps(DeltaSeconds);
 
+	TickFocus();
 	TickView(DeltaSeconds);
 }
 
@@ -104,7 +283,8 @@ void ADecoyPlayerCharacter::TickView(float DeltaSeconds)
 	// along the head bone X is up and Y is forward
 	const ADecoyGun* Held = Cast<ADecoyGun>(CurrentWeapon);
 	GunView = FMath::Vector2DInterpTo(GunView, Held ? Held->ViewShift() : FVector2D::ZeroVector, DeltaSeconds, 8.0f);
-	GetFirstPersonCameraComponent()->SetRelativeLocation(FVector(-2.8 + GunView.X, 5.89 - GunView.Y, 0.0));
+	ShakeAmount = FMath::FInterpTo(ShakeAmount, 0.0f, DeltaSeconds, 5.0f);
+	GetFirstPersonCameraComponent()->SetRelativeLocation(FVector(-2.8 + GunView.X, 5.89 - GunView.Y, 0.0) + FMath::VRand() * ShakeAmount);
 
 	// recoil comes back by itself
 	if (Controller && !IsDead())
@@ -142,9 +322,9 @@ void ADecoyPlayerCharacter::TickView(float DeltaSeconds)
 	Post.SceneFringeIntensity = DamageFlash * 3.0f;
 }
 
-void ADecoyPlayerCharacter::OnShotFired(bool bHeavy, bool bHitZombie, bool bKilled)
+void ADecoyPlayerCharacter::OnShotFired(float Kick, bool bHitZombie, bool bKilled)
 {
-	RecoilKick += bHeavy ? 5.5f : 1.7f;
+	RecoilKick += Kick;
 	if (bHitZombie)
 	{
 		if (const APlayerController* PC = Cast<APlayerController>(Controller))
@@ -170,7 +350,7 @@ void ADecoyPlayerCharacter::PlayFiringMontage(UAnimMontage* Montage)
 
 void ADecoyPlayerCharacter::OnReload(float Seconds)
 {
-	const TCHAR* Path = Cast<ADecoyGun>(CurrentWeapon) && Cast<ADecoyGun>(CurrentWeapon)->IsHeavy()
+	const TCHAR* Path = Cast<ADecoyGun>(CurrentWeapon) && Cast<ADecoyGun>(CurrentWeapon)->IsLongGun()
 		? TEXT("/Game/Characters/Mannequins/Anims/Rifle/MM_Rifle_Reload.MM_Rifle_Reload")
 		: TEXT("/Game/Characters/Mannequins/Anims/Pistol/MM_Pistol_Reload.MM_Pistol_Reload");
 	UAnimSequence* Sequence = LoadObject<UAnimSequence>(nullptr, Path);
@@ -223,9 +403,38 @@ void ADecoyPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
+	// the template also swaps guns on E and uses left shift for the weapon; here those keys mean use and sprint
+	if (UEnhancedInputComponent* Enhanced = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
+		TArray<uint32> Unwanted;
+		for (const TUniquePtr<FEnhancedInputActionEventBinding>& Binding : Enhanced->GetActionEventBindings())
+		{
+			if (Binding->GetAction() && (Binding->GetAction() == FireAction || Binding->GetAction() == SwitchWeaponAction))
+			{
+				Unwanted.Add(Binding->GetHandle());
+			}
+		}
+		for (const uint32 Handle : Unwanted)
+		{
+			Enhanced->RemoveBindingByHandle(Handle);
+		}
+		UE_LOG(LogDecoyHorde, Log, TEXT("ROUND keys: removed %d template bindings"), Unwanted.Num());
+	}
+	for (const FKey& Key : { EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger })
+	{
+		PlayerInputComponent->BindKey(Key, IE_Pressed, this, &ADecoyPlayerCharacter::DoStartFiring);
+		PlayerInputComponent->BindKey(Key, IE_Released, this, &ADecoyPlayerCharacter::DoStopFiring);
+	}
+	PlayerInputComponent->BindKey(EKeys::Gamepad_FaceButton_Top, IE_Pressed, this, &ADecoyPlayerCharacter::DoSwitchWeapon);
+
 	PlayerInputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &ADecoyPlayerCharacter::DoSprintStart);
 	PlayerInputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &ADecoyPlayerCharacter::DoSprintEnd);
-	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &ADecoyPlayerCharacter::DoSwitchWeapon);
+	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &ADecoyPlayerCharacter::SelectPistol);
+	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ADecoyPlayerCharacter::SelectShotgun);
+	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ADecoyPlayerCharacter::SelectRifle);
+	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ADecoyPlayerCharacter::DoSwitchWeapon);
+	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ADecoyPlayerCharacter::DoSwitchWeapon);
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ADecoyPlayerCharacter::DoUse);
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &ADecoyPlayerCharacter::DoCrouchToggle);
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &ADecoyPlayerCharacter::DoReload);
 	PlayerInputComponent->BindKey(EKeys::H, IE_Pressed, this, &ADecoyPlayerCharacter::DoToggleDebug);

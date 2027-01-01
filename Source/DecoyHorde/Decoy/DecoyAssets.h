@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
+#include "Templates/SubclassOf.h"
 #include "DecoyAssets.generated.h"
 
 class USoundBase;
@@ -11,6 +12,56 @@ class UMaterialInterface;
 class UStaticMesh;
 class USoundAttenuation;
 class UAudioComponent;
+
+class AShooterWeapon;
+
+/** One gun carried from the street to the yard */
+USTRUCT()
+struct FDecoySavedGun
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TSubclassOf<AShooterWeapon> Class;
+
+	UPROPERTY()
+	int32 Loaded = 0;
+
+	UPROPERTY()
+	int32 Spare = 0;
+};
+
+/** What the player takes along to the second level */
+USTRUCT()
+struct FDecoyLoadout
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	bool bValid = false;
+
+	UPROPERTY()
+	TArray<FDecoySavedGun> Guns;
+
+	UPROPERTY()
+	int32 Current = 0;
+
+	UPROPERTY()
+	float Health = 100.0f;
+
+	/** Ammunition found before the gun for it, by slot */
+	UPROPERTY()
+	int32 Pending[4] = {};
+
+	UPROPERTY()
+	int32 Kills = 0;
+
+	UPROPERTY()
+	int32 Shots = 0;
+
+	UPROPERTY()
+	float Time = 0.0f;
+};
 
 /** Loads /Game/Decoy assets by name once and keeps them in memory. A missing asset gives null, never a crash. */
 UCLASS()
@@ -30,6 +81,9 @@ class DECOYHORDE_API UDecoyAssets : public UGameInstanceSubsystem
 	UObject* Find(const TCHAR* Folder, const FString& Name);
 
 public:
+
+	UPROPERTY()
+	FDecoyLoadout Loadout;
 
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 

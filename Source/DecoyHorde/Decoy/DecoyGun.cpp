@@ -58,6 +58,7 @@ USceneComponent* ADecoyGun::GunMesh() const
 void ADecoyGun::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	Bloom = FMath::Max(0.0f, Bloom - DeltaSeconds * 5.0f);
 	if (FlashLeft > 0.0f)
 	{
 		FlashLeft -= DeltaSeconds;
@@ -132,7 +133,7 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 
 	for (int32 Pellet = 0; Pellet < PelletsPerShot; ++Pellet)
 	{
-		const FVector Direction = FMath::VRandCone(ViewRotation.Vector(), FMath::DegreesToRadians(SpreadHalfAngle));
+		const FVector Direction = FMath::VRandCone(ViewRotation.Vector(), FMath::DegreesToRadians(SpreadHalfAngle + Bloom));
 
 		FHitResult Hit;
 		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Direction * Range, ECC_Visibility, Params))
@@ -167,11 +168,12 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 		Round->OnGunshot(PawnOwner->GetActorLocation());
 	}
 
+	Bloom = FMath::Min(BloomMax, Bloom + BloomPerShot);
 	--CurrentBullets;
 	ShowShot(ViewRotation.Vector());
 	if (ADecoyPlayerCharacter* Player = Cast<ADecoyPlayerCharacter>(PawnOwner))
 	{
-		Player->OnShotFired(bHeavy, bAnyZombie, Round && Round->GetKills() > KillsBefore);
+		Player->OnShotFired(Kick, bAnyZombie, Round && Round->GetKills() > KillsBefore);
 	}
 
 	WeaponOwner->PlayFiringMontage(FiringMontage);
@@ -204,4 +206,28 @@ void ADecoyGun::FinishReload()
 	SpareRounds -= Loaded;
 
 	WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
+
+	// the trigger is still held: an automatic gun carries on
+	if (bFullAuto && bIsFiring)
+	{
+		Fire();
+	}
+}
+
+void ADecoyGun::Restore(int32 Loaded, int32 Spare)
+{
+	CurrentBullets = FMath::Clamp(Loaded, 0, MagazineSize);
+	SpareRounds = FMath::Max(Spare, 0);
+}
+
+void ADecoyGun::DeactivateWeapon()
+{
+	// putting the gun away breaks off the reload, without the rounds
+	bReloading = false;
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	if (FlashCard)
+	{
+		FlashCard->SetVisibility(false);
+	}
+	Super::DeactivateWeapon();
 }

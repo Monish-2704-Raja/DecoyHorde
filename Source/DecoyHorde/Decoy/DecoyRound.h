@@ -18,12 +18,15 @@ enum class EDecoyPhase : uint8
 	Title,
 	HowToPlay,
 	Playing,
+	/** Through the first gate: a short pause before the second level */
+	Cleared,
 	Won,
 	Lost
 };
 
 /**
- *  Runs one round: title, four stages, timer, win and lose.
+ *  Runs one level: title, four stages, timer, win and lose.
+ *  The street (L_Street) leads to the freight yard (L_Depot). Guns, ammunition and health go along.
  *  Spawns zombies at actors tagged Z1, Z2 and Z3 (by stage), and reinforcements at Z4.
  *  Zones are actors tagged StageStreet, StageGate, DecoyZone and Exit; the actor's X, or its box, is what counts.
  */
@@ -62,7 +65,13 @@ public:
 	const FString& GetEndReason() const { return EndReason; }
 	int32 GetKills() const { return Kills; }
 	int32 GetShots() const { return Shots; }
-	float GetRoundTime() const { return RoundLength - TimeLeft; }
+	float GetRoundTime() const { return TimeBefore + RoundLength - TimeLeft; }
+
+	/** The second level */
+	bool IsDepot() const;
+
+	/** 0 to 1 while the yard gate goes up */
+	float GetGateProgress() const;
 
 	FText GetObjective() const;
 	FText GetHint() const;
@@ -70,6 +79,15 @@ public:
 	void OnPlayerDied();
 	void OnZombieDied(ADecoyZombie* Zombie);
 	void OnGunshot(const FVector& Location);
+
+	/** An explosion pulls them like a shot */
+	void OnLoudNoise(const FVector& Location);
+
+	/** A car alarm keeps them away from the gate for its time */
+	void OnAlarm(const FVector& Location, float Seconds);
+
+	/** The yard: the gate starts to open and everything comes */
+	void OnGenerator(const FVector& Location);
 
 	/** True once most of the horde has left the gate */
 	bool IsGateClear() const;
@@ -89,7 +107,7 @@ protected:
 
 	/** Seconds after a zombie dies at the gate until another one comes out of the fog */
 	UPROPERTY(EditAnywhere, Category="Round", meta = (Units = "s"))
-	float ReinforceDelay = 1.0f;
+	float ReinforceDelay = 1.6f;
 
 	EDecoyPhase Phase = EDecoyPhase::Title;
 	int32 Stage = 1;
@@ -100,6 +118,21 @@ protected:
 	double NextDirectorTime = 0.0;
 	double NextReinforceTime = 0.0;
 	double LureUntil = 0.0;
+	double GateStart = 0.0;
+	double NextFlash = 15.0;
+	double FlashStart = -10.0;
+	double ThunderAt = 0.0;
+	float MoonIntensity = 0.0f;
+	float TimeBefore = 0.0f;
+
+	/** Seconds the yard gate needs */
+	UPROPERTY(EditAnywhere, Category="Round", meta = (Units = "s"))
+	float GateTime = 25.0f;
+
+	UPROPERTY()
+	TObjectPtr<class ULightComponent> Moon;
+
+	void TickLightning();
 	FString EndReason;
 	int32 Kills = 0;
 	int32 Shots = 0;

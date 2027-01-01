@@ -1,6 +1,7 @@
 // Decoy: Horde Protocol
 
 #include "DecoyAssets.h"
+#include "ShooterWeapon.h"
 #include "DecoyHorde.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"

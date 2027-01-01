@@ -17,7 +17,7 @@ enum class EDecoyZombieState : uint8
 	Wander,
 	Investigate,
 	Search,
-	/** Smelled the player: turns towards them before the chase starts */
+	/** Smelled or saw the player: turns towards them before the chase starts */
 	Notice,
 	Chase,
 	Hit,
@@ -25,7 +25,7 @@ enum class EDecoyZombieState : uint8
 };
 
 /**
- *  Infected enemy. Finds the player by hearing and smell, not by sight.
+ *  Infected enemy. Finds the player by hearing, smell and sight.
  *  A gunshot pulls every zombie that hears it to the place where it was fired.
  */
 UCLASS(abstract)
@@ -43,7 +43,11 @@ protected:
 	TArray<FName> HeadBones = { FName("head"), FName("neck_01"), FName("neck_02") };
 
 	UPROPERTY(EditAnywhere, Category="Health", meta = (Units = "s"))
-	float StaggerTime = 0.8f;
+	float StaggerTime = 0.6f;
+
+	/** Small hits closer together than this do not stop it again */
+	UPROPERTY(EditAnywhere, Category="Health", meta = (Units = "s"))
+	float StaggerCooldown = 1.3f;
 
 	/** How long the body stays after death */
 	UPROPERTY(EditAnywhere, Category="Health", meta = (Units = "s"))
@@ -55,30 +59,42 @@ protected:
 
 	/** Time spent turning towards the player before the chase */
 	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
-	float NoticeTime = 1.0f;
+	float NoticeTime = 0.45f;
+
+	/** Sees the player in front of it up to here. Crouching halves it */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
+	float SightRange = 1000.0f;
+
+	/** Half of the angle it sees in */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "Degrees"))
+	float SightAngle = 55.0f;
+
+	/** The player has to stay in view this long */
+	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
+	float SightTime = 0.35f;
 
 	/** A chasing zombie calls others inside this distance */
 	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
-	float PackAlertRadius = 1000.0f;
+	float PackAlertRadius = 1400.0f;
 
 	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
 	float PackAlertInterval = 2.0f;
 
 	/** The chase ends when the player stays further away than this for LoseTime */
 	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
-	float LoseRadius = 1200.0f;
+	float LoseRadius = 1800.0f;
 
 	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "s"))
-	float LoseTime = 3.0f;
+	float LoseTime = 5.0f;
 
 	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm/s"))
-	float WanderSpeed = 80.0f;
+	float WanderSpeed = 110.0f;
 
 	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm/s"))
-	float InvestigateSpeed = 220.0f;
+	float InvestigateSpeed = 300.0f;
 
 	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm/s"))
-	float ChaseSpeed = 380.0f;
+	float ChaseSpeed = 430.0f;
 
 	/** How far it strolls from where it started. 0 keeps it in place */
 	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "cm"))
@@ -88,10 +104,10 @@ protected:
 	float SearchRadius = 400.0f;
 
 	UPROPERTY(EditAnywhere, Category="Movement", meta = (Units = "s"))
-	float SearchTime = 8.0f;
+	float SearchTime = 10.0f;
 
 	UPROPERTY(EditAnywhere, Category="Attack")
-	float AttackDamage = 20.0f;
+	float AttackDamage = 18.0f;
 
 	/** Distance between centres at which an attack starts */
 	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "cm"))
@@ -103,11 +119,11 @@ protected:
 
 	/** Time from the start of the attack to the hit, so the player can step back */
 	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "s"))
-	float AttackWindup = 0.5f;
+	float AttackWindup = 0.4f;
 
 	/** Time from the start of one attack to the start of the next */
 	UPROPERTY(EditAnywhere, Category="Attack", meta = (Units = "s"))
-	float AttackInterval = 1.6f;
+	float AttackInterval = 1.25f;
 
 	UPROPERTY(EditAnywhere, Category="Animation")
 	TArray<TObjectPtr<UAnimSequence>> StaggerAnims;
@@ -153,6 +169,18 @@ protected:
 	double AttackHitTime = 0.0;
 	bool bAttacking = false;
 
+	bool bSeesPlayer = false;
+	float SeenFor = 0.0f;
+	double NextLookTime = 0.0;
+	double NextStaggerTime = 0.0;
+
+	/** -1 or 1: the side on which it comes round */
+	float FlankSide = 1.0f;
+	bool bFollowing = false;
+	double SidestepUntil = 0.0;
+	double LastProgressTime = 0.0;
+	FVector LastProgressLocation = FVector::ZeroVector;
+
 	/** What it is reacting to now */
 	EDecoyNoise CurrentLure = EDecoyNoise::None;
 
@@ -180,6 +208,9 @@ public:
 
 	int32 GetStage() const { return Stage; }
 	bool IsOnPlayer() const { return State == EDecoyZombieState::Notice || State == EDecoyZombieState::Chase || (State == EDecoyZombieState::Hit && StateAfterHit == EDecoyZombieState::Chase); }
+
+	/** Thrown back by an explosion */
+	void Blast(const FVector& Center, float Damage, AController* By);
 
 	/** Sends it to a new place to stand around */
 	void SetHome(const FVector& Location);
@@ -218,6 +249,15 @@ protected:
 	void TickNotice(float DeltaSeconds, const AShooterCharacter* Player);
 	void TickChase(float DeltaSeconds, AShooterCharacter* Player);
 	void TickHit();
+
+	/** Updates bSeesPlayer and SeenFor a few times a second */
+	void TickSight(const AShooterCharacter* Player);
+
+	/** Nothing solid between the head and the player */
+	bool IsClearTo(const AShooterCharacter* Player) const;
+
+	/** Walks straight at the player when close, and ahead of or around them when further away */
+	void ChaseMove(AShooterCharacter* Player, float Distance);
 
 	void StartAttack();
 	void LandAttack(AShooterCharacter* Player);

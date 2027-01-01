@@ -19,8 +19,12 @@ Every asset in *Decoy: Horde Protocol*. Nothing was bought or downloaded for thi
 | All materials: surfaces, zombie skin, cloth, eyes, teeth, hair, rain, drips, windows, decals, flashes | `Content/Decoy/Materials` | `mats.py` |
 | Buildings, shop, gate, road, lamps, props, cables | `Content/Decoy/Meshes` | `kit.py`, `level.py` |
 | Pistol and shotgun (`SM_Pistol`, `SM_Shotgun`), invented designs | `Content/Decoy/Meshes` | `kit.py` |
-| Street level `L_Street` | `Content/Decoy/Maps` | `place.py` |
-| All 45 sounds: rain, ambience, shots, steps, groans, heartbeat and others | `Content/Decoy/Sounds` | `snd.cpp`, synthesised, no recordings |
+| Automatic rifle (`SM_Rifle`), invented design | `Content/Decoy/Meshes` | `kit2.py` |
+| Ammunition boxes and first aid kit (`SM_AmmoPistol`, `SM_AmmoShells`, `SM_AmmoRifle`, `SM_Medkit`) | `Content/Decoy/Meshes` | `kit2.py` |
+| Freight yard: containers, walls, ground, roll gate, generator, crate, light mast, barrels, shed | `Content/Decoy/Meshes` | `kit2.py` |
+| Fire and scorch materials (`M_Fire`, `M_FxFire`, `M_DecalScorch`) | `Content/Decoy/Materials` | `mats2.py` |
+| Street level `L_Street` and freight yard `L_Depot` | `Content/Decoy/Maps` | `place.py`, `depot.py`, `placelib.py` |
+| All sounds: rain, ambience, shots, steps, groans, heartbeat, rifle, explosion, car alarm, generator, fire and others | `Content/Decoy/Sounds` | `snd.cpp`, synthesised, no recordings |
 | Zombie clothes, hair, cap, wounds and blood | inside `SKM_Zombie_1` to `4` | `zombie.py` |
 | Game code, HUD and menus | `Source/DecoyHorde/Decoy` | C++ |
 
@@ -32,7 +36,7 @@ Every asset in *Decoy: Horde Protocol*. Nothing was bought or downloaded for thi
 | Sports car and off-road car (`Content/Decoy/Vehicles`) | Unreal Engine vehicle template. Repainted here |
 | Mannequin skeleton, first-person arms, and the walk, jog, attack, reload, hit and death animations | `Content/Characters`, from the first-person template |
 | Shooter, horror and first-person template content and code | `Content/Variant_*`, `Content/FirstPerson`, `Content/Weapons`, `Source/DecoyHorde` outside `Decoy` |
-| Player, pistol, shotgun and controller Blueprints (`Content/Decoy/Blueprints`) | Copied from the Shooter template and changed for this project |
+| Player, pistol, shotgun, rifle and controller Blueprints (`Content/Decoy/Blueprints`) | Copied from the Shooter template and changed for this project |
 | Input actions and prototyping kit (`Content/Input`, `Content/LevelPrototyping`) | Unreal Engine template resources |
 | Basic shapes and default engine assets | Unreal Engine |
 

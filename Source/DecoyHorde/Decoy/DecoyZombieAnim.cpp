@@ -192,7 +192,7 @@ void UDecoyZombieAnim::NativeUpdateAnimation(float DeltaSeconds)
 	const double Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 
 	Pose.WalkWeight = FMath::FInterpTo(Pose.WalkWeight, FMath::Clamp(Speed / 50.0f, 0.0f, 1.0f), DeltaSeconds, 7.0f);
-	Pose.RunWeight = FMath::FInterpTo(Pose.RunWeight, FMath::GetMappedRangeValueClamped(FVector2f(230.0f, 340.0f), FVector2f(0.0f, 1.0f), Speed), DeltaSeconds, 6.0f);
+	Pose.RunWeight = FMath::FInterpTo(Pose.RunWeight, FMath::GetMappedRangeValueClamped(FVector2f(300.0f, 440.0f), FVector2f(0.0f, 0.65f), Speed), DeltaSeconds, 6.0f);
 	Pose.Reach = FMath::FInterpTo(Pose.Reach, bHunting ? 1.0f : 0.0f, DeltaSeconds, 3.0f);
 
 	Pose.IdleTime += DeltaSeconds * 0.7;
@@ -201,10 +201,10 @@ void UDecoyZombieAnim::NativeUpdateAnimation(float DeltaSeconds)
 		// one leg is slower than the other
 		const double Phase = Pose.WalkTime / WalkAnim->GetPlayLength() * UE_TWO_PI;
 		const float Uneven = 1.0f + Limp * FMath::Sin(Phase);
-		Pose.WalkTime += DeltaSeconds * FMath::Clamp(Speed / WalkAnimSpeed, 0.35f, 1.7f) * Uneven;
+		Pose.WalkTime += DeltaSeconds * FMath::Clamp(Speed / WalkAnimSpeed, 0.35f, 2.1f) * Uneven;
 		Pose.Sway = FMath::Sin(Phase) * Pose.WalkWeight;
 	}
-	Pose.RunTime += DeltaSeconds * FMath::Clamp(Speed / RunAnimSpeed, 0.6f, 1.3f);
+	Pose.RunTime += DeltaSeconds * FMath::Clamp(Speed / RunAnimSpeed, 0.5f, 1.3f);
 
 	if (Now >= NextTwitch)
 	{

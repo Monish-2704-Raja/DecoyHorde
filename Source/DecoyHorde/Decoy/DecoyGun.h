@@ -64,8 +64,29 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Looks")
 	FVector2D LongGunView = FVector2D(7.5, 0.0);
 
+	/** Held with two hands: uses the view shift and the rifle reload */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	bool bLongGun = false;
+
+	/** Key that selects it, and the kind of ammunition it takes: 1 pistol, 2 shotgun, 3 rifle */
+	UPROPERTY(EditAnywhere, Category="Ammo")
+	int32 Slot = 1;
+
+	/** View kick per shot in degrees */
+	UPROPERTY(EditAnywhere, Category="Aim")
+	float Kick = 1.7f;
+
+	/** The cone grows with each shot and closes again */
+	UPROPERTY(EditAnywhere, Category="Aim", meta = (Units = "Degrees"))
+	float BloomPerShot = 0.0f;
+
+	UPROPERTY(EditAnywhere, Category="Aim", meta = (Units = "Degrees"))
+	float BloomMax = 3.0f;
+
+	float Bloom = 0.0f;
+
 public:
-	FVector2D ViewShift() const { return bHeavy ? LongGunView : FVector2D::ZeroVector; }
+	FVector2D ViewShift() const { return bHeavy || bLongGun ? LongGunView : FVector2D::ZeroVector; }
 
 protected:
 	UPROPERTY(EditAnywhere, Category="Looks")
@@ -100,8 +121,17 @@ public:
 	int32 GetRoundsInMagazine() const { return CurrentBullets; }
 
 	const FString& GetDisplayName() const { return DisplayName; }
-	float GetSpread() const { return SpreadHalfAngle; }
+	float GetSpread() const { return SpreadHalfAngle + Bloom; }
 	bool IsHeavy() const { return bHeavy; }
+	bool IsLongGun() const { return bHeavy || bLongGun; }
+	int32 GetSlot() const { return Slot; }
+
+	void AddSpare(int32 Rounds) { SpareRounds += Rounds; }
+
+	/** Sets the ammunition when the gun comes from the level before */
+	void Restore(int32 Loaded, int32 Spare);
+
+	virtual void DeactivateWeapon() override;
 
 	virtual void Tick(float DeltaSeconds) override;
 

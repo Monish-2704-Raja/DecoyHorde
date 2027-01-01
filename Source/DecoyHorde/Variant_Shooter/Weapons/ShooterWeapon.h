@@ -135,7 +135,7 @@ public:
 	void ActivateWeapon(const FName& OwnerTag);
 
 	/** Deactivates this weapon */
-	void DeactivateWeapon();
+	virtual void DeactivateWeapon();
 
 	/** Start firing this weapon */
 	void StartFiring();

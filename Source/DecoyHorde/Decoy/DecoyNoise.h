@@ -13,6 +13,8 @@ enum class EDecoyNoise : uint8
 	None,
 	Footstep,
 	Gunshot,
+	/** A car alarm or the generator: as strong a lure as a gunshot */
+	Alarm,
 	/** Not a sound: another zombie that is chasing called this one */
 	PackAlert
 };

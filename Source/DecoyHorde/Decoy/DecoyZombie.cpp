@@ -45,7 +45,7 @@ ADecoyZombie::ADecoyZombie()
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = true;
-	Move->RotationRate = FRotator(0.0f, 240.0f, 0.0f);
+	Move->RotationRate = FRotator(0.0f, 360.0f, 0.0f);
 	Move->MaxWalkSpeed = WanderSpeed;
 
 	// keeps a horde from pushing into one spot
@@ -91,10 +91,11 @@ void ADecoyZombie::Tick(float DeltaSeconds)
 	TickSteps(DeltaSeconds);
 
 	AShooterCharacter* Player = FindPlayer();
+	TickSight(Player);
 
-	// smell works in every calm state
+	// smell and sight work in every calm state
 	const bool bCalm = State == EDecoyZombieState::Wander || State == EDecoyZombieState::Investigate || State == EDecoyZombieState::Search;
-	if (bCalm && Player && FVector::DistSquared(GetActorLocation(), Player->GetActorLocation()) <= FMath::Square(SmellRadius))
+	if (bCalm && Player && (SeenFor >= SightTime || FVector::DistSquared(GetActorLocation(), Player->GetActorLocation()) <= FMath::Square(SmellRadius)))
 	{
 		SetState(EDecoyZombieState::Notice);
 	}
@@ -184,6 +185,10 @@ void ADecoyZombie::SetState(EDecoyZombieState NewState)
 		LastNearPlayerTime = Now;
 		NextRepathTime = 0.0;
 		NextPackAlertTime = 0.0;
+		FlankSide = FMath::RandBool() ? 1.0f : -1.0f;
+		bFollowing = false;
+		LastProgressTime = Now;
+		LastProgressLocation = GetActorLocation();
 		break;
 
 	default:
@@ -211,6 +216,13 @@ void ADecoyZombie::Setup(int32 Look, int32 InStage)
 	// no two are the same height
 	FRandomStream Random(Look * 31 + 7);
 	SetActorScale3D(FVector(Random.FRandRange(0.95f, 1.04f)));
+
+	// and no two walk at the same pace
+	const float Pace = Random.FRandRange(0.92f, 1.08f);
+	WanderSpeed *= Pace;
+	InvestigateSpeed *= Pace;
+	ChaseSpeed *= Pace;
+	GetCharacterMovement()->MaxWalkSpeed = WanderSpeed;
 	if (UDecoyZombieAnim* Anim = GetAnim())
 	{
 		Anim->SetLook(Look);
@@ -335,7 +347,7 @@ void ADecoyZombie::TickChase(float DeltaSeconds, AShooterCharacter* Player)
 	const float Distance = FVector::Dist(GetActorLocation(), PlayerLocation);
 
 	// far away for long enough: search the last place where the player was close
-	if (Distance <= LoseRadius)
+	if (Distance <= LoseRadius || bSeesPlayer)
 	{
 		LastNearPlayerTime = Now;
 		TargetLocation = PlayerLocation;
@@ -355,6 +367,11 @@ void ADecoyZombie::TickChase(float DeltaSeconds, AShooterCharacter* Player)
 	if (bAttacking)
 	{
 		FaceTowards(PlayerLocation, DeltaSeconds);
+		if (AttackHitTime > 0.0 && Distance > 105.0f)
+		{
+			// keeps coming while the arm goes up
+			AddMovementInput((PlayerLocation - GetActorLocation()).GetSafeNormal2D(), 0.55f);
+		}
 		if (AttackHitTime > 0.0 && Now >= AttackHitTime)
 		{
 			AttackHitTime = 0.0;
@@ -367,20 +384,97 @@ void ADecoyZombie::TickChase(float DeltaSeconds, AShooterCharacter* Player)
 		return;
 	}
 
-	if (Distance <= AttackRange)
+	// somebody standing on a car is still in reach of the hands
+	const bool bAbove = FMath::Abs(PlayerLocation.Z - GetActorLocation().Z) > 60.0;
+	if (Distance <= AttackRange + (bAbove ? 60.0f : 0.0f) && IsClearTo(Player))
 	{
 		StopMoving();
+		bFollowing = false;
 		StartAttack();
+		return;
 	}
-	else if (Now >= NextRepathTime && !IsMoving())
+	ChaseMove(Player, Distance);
+}
+
+void ADecoyZombie::ChaseMove(AShooterCharacter* Player, float Distance)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	AAIController* AI = GetAI();
+	if (!AI)
 	{
-		// MoveToActor follows the player by itself; ask again only when it stopped
-		NextRepathTime = Now + 0.5;
-		if (AAIController* AI = GetAI())
+		return;
+	}
+
+	// held up by something: step to one side and try again
+	if (FVector::Dist2D(GetActorLocation(), LastProgressLocation) > 45.0)
+	{
+		LastProgressLocation = GetActorLocation();
+		LastProgressTime = Now;
+	}
+	else if (Now - LastProgressTime > 0.9 && Now >= SidestepUntil)
+	{
+		LastProgressTime = Now;
+		SidestepUntil = Now + 0.6;
+		bFollowing = false;
+		FlankSide = -FlankSide;
+		Stroll(GetActorLocation(), 220.0f);
+	}
+	if (Now < SidestepUntil || Now < NextRepathTime)
+	{
+		return;
+	}
+	NextRepathTime = Now + FMath::FRandRange(0.3f, 0.45f);
+
+	if (Distance > 350.0f)
+	{
+		// heads for where the player will be, each from its own side
+		const FVector At = Player->GetActorLocation();
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, (At - GetActorLocation()).GetSafeNormal2D()) * FlankSide;
+		const float Lead = FMath::Min(Distance / ChaseSpeed, 1.2f) * 0.6f;
+		const FVector Goal = At + Player->GetVelocity() * Lead + Side * FMath::Min(Distance * 0.22f, 230.0f);
+		FNavLocation Point;
+		UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+		if (Nav && Nav->ProjectPointToNavigation(Goal, Point, FVector(150.0, 150.0, 250.0))
+			&& AI->MoveToLocation(Point.Location, 50.0f, true, true, false, true, nullptr, false) != EPathFollowingRequestResult::Failed)
 		{
-			AI->MoveToActor(Player, 40.0f);
+			bFollowing = false;
+			return;
 		}
 	}
+	if (!bFollowing || !IsMoving())
+	{
+		bFollowing = true;
+		AI->MoveToActor(Player, 40.0f);
+	}
+}
+
+bool ADecoyZombie::IsClearTo(const AShooterCharacter* Player) const
+{
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DecoySight), false, this);
+	Params.AddIgnoredActor(Player);
+	return !GetWorld()->LineTraceTestByObjectType(GetActorLocation() + FVector(0.0, 0.0, 65.0), Player->GetPawnViewLocation() - FVector(0.0, 0.0, 15.0), FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+}
+
+void ADecoyZombie::TickSight(const AShooterCharacter* Player)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextLookTime)
+	{
+		return;
+	}
+	constexpr float Interval = 0.12f;
+	NextLookTime = Now + Interval;
+
+	bSeesPlayer = false;
+	if (Player)
+	{
+		const FVector To = Player->GetActorLocation() - GetActorLocation();
+		const float Range = Player->IsCrouched() ? SightRange * 0.5f : SightRange;
+		const float Cone = FMath::Cos(FMath::DegreesToRadians(SightAngle));
+		bSeesPlayer = To.SizeSquared() <= FMath::Square(IsOnPlayer() ? LoseRadius : Range)
+			&& (IsOnPlayer() || (To.GetSafeNormal2D() | GetActorForwardVector()) > Cone) && IsClearTo(Player);
+	}
+	SeenFor = bSeesPlayer ? SeenFor + Interval : 0.0f;
 }
 
 void ADecoyZombie::TickHit()
@@ -404,15 +498,11 @@ void ADecoyZombie::StartAttack()
 void ADecoyZombie::LandAttack(AShooterCharacter* Player)
 {
 	const FVector ToPlayer = Player->GetActorLocation() - GetActorLocation();
-	const bool bInReach = ToPlayer.SizeSquared() <= FMath::Square(AttackReach);
+	const bool bInReach = ToPlayer.SizeSquared() <= FMath::Square(AttackReach + (FMath::Abs(ToPlayer.Z) > 60.0 ? 40.0f : 0.0f));
 	const bool bInFront = (ToPlayer.GetSafeNormal2D() | GetActorForwardVector()) > 0.5f;
 
-	// no hits through walls
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(DecoyMelee), false, this);
-	Params.AddIgnoredActor(Player);
-	const bool bBlocked = GetWorld()->LineTraceTestByObjectType(GetActorLocation(), Player->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic), Params);
-
-	if (bInReach && bInFront && !bBlocked)
+	// no hits through walls or cars
+	if (bInReach && bInFront && IsClearTo(Player))
 	{
 		UE_LOG(LogDecoyHorde, Log, TEXT("%s hit the player for %.0f"), *GetName(), AttackDamage);
 		UDecoyAssets::PlayAt(this, TEXT("S_Flesh"), 3, Player->GetActorLocation(), 0.9f);
@@ -435,16 +525,29 @@ void ADecoyZombie::HearNoise(const FVector& Location, EDecoyNoise Kind)
 	// a chaser close enough to smell the player does not get distracted
 	const bool bOnPlayer = State == EDecoyZombieState::Notice || State == EDecoyZombieState::Chase
 		|| (State == EDecoyZombieState::Hit && StateAfterHit == EDecoyZombieState::Chase);
-	const bool bSmellsPlayer = Player && FVector::DistSquared(GetActorLocation(), Player->GetActorLocation()) <= FMath::Square(SmellRadius);
+	const bool bLoud = Kind == EDecoyNoise::Gunshot || Kind == EDecoyNoise::Alarm;
+	const bool bSmellsPlayer = bSeesPlayer || Player && FVector::DistSquared(GetActorLocation(), Player->GetActorLocation()) <= FMath::Square(SmellRadius);
 
-	if (bOnPlayer && (Kind != EDecoyNoise::Gunshot || bSmellsPlayer))
+	if (bOnPlayer && (!bLoud || bSmellsPlayer))
 	{
 		return;
 	}
 
 	// a gunshot beats everything else until the zombie has checked it
-	if (CurrentLure == EDecoyNoise::Gunshot && Kind != EDecoyNoise::Gunshot)
+	if ((CurrentLure == EDecoyNoise::Gunshot || CurrentLure == EDecoyNoise::Alarm) && !bLoud)
 	{
+		return;
+	}
+
+	// an alarm goes on and on at one place: carry on to it, and stay there while it sounds
+	if (CurrentLure == Kind && FVector::DistSquared2D(Source, LastHeardLocation) < FMath::Square(200.0)
+		&& (State == EDecoyZombieState::Investigate || State == EDecoyZombieState::Search))
+	{
+		LastHeardTime = GetWorld()->GetTimeSeconds();
+		if (State == EDecoyZombieState::Search)
+		{
+			StateStartTime = LastHeardTime;
+		}
 		return;
 	}
 
@@ -499,8 +602,39 @@ float ADecoyZombie::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 	return Applied;
 }
 
+void ADecoyZombie::Blast(const FVector& Center, float Damage, AController* By)
+{
+	if (IsDead() || Damage <= 0.0f)
+	{
+		return;
+	}
+	Health = FMath::Max(0.0f, Health - Damage);
+	UE_LOG(LogDecoyHorde, Log, TEXT("%s took %.0f from an explosion, health %.0f"), *GetName(), Damage, Health);
+	if (Health <= 0.0f)
+	{
+		Die((GetActorLocation() - Center + FVector(0.0, 0.0, 120.0)).GetSafeNormal() * 24000.0, FName("spine_03"));
+	}
+	else
+	{
+		NextStaggerTime = 0.0;
+		Stagger();
+	}
+}
+
 void ADecoyZombie::Stagger()
 {
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < NextStaggerTime)
+	{
+		// bullets close together do not hold it in place
+		if (State != EDecoyZombieState::Hit && !IsOnPlayer())
+		{
+			SetState(EDecoyZombieState::Notice);
+		}
+		return;
+	}
+	NextStaggerTime = Now + StaggerCooldown;
+
 	// a zombie that was after the player carries on; any other goes to look around
 	// (the gunshot itself is reported right after the hit and sends it to the shooter)
 	if (State == EDecoyZombieState::Notice || State == EDecoyZombieState::Chase)
@@ -604,7 +738,7 @@ void ADecoyZombie::Stroll(const FVector& Center, float Radius)
 void ADecoyZombie::FaceTowards(const FVector& Location, float DeltaSeconds)
 {
 	const FRotator Wanted(0.0f, (Location - GetActorLocation()).Rotation().Yaw, 0.0f);
-	SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), Wanted, DeltaSeconds, 240.0f));
+	SetActorRotation(FMath::RInterpConstantTo(GetActorRotation(), Wanted, DeltaSeconds, 360.0f));
 }
 
 void ADecoyZombie::PlayRandom(const TArray<TObjectPtr<UAnimSequence>>& Anims)

@@ -2,6 +2,7 @@
 
 #include "DecoyRound.h"
 #include "DecoyProps.h"
+#include "DecoyInteract.h"
 #include "DecoyAssets.h"
 #include "DecoyHorde.h"
 #include "DecoyHUD.h"
@@ -10,6 +11,8 @@
 #include "DecoyZombie.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/LightComponent.h"
+#include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -80,7 +83,29 @@ void ADecoyRound::BeginPlay()
 	}
 
 	TitleCamera = Marker(FName("TitleCamera"));
+	if (UDecoyAssets* Assets = UDecoyAssets::Get(this))
+	{
+		if (IsDepot())
+		{
+			RoundLength = 240.0f;
+			if (Assets->Loadout.bValid)
+			{
+				Kills = Assets->Loadout.Kills;
+				Shots = Assets->Loadout.Shots;
+				TimeBefore = Assets->Loadout.Time;
+			}
+		}
+		else
+		{
+			Assets->Loadout = FDecoyLoadout();
+		}
+	}
 	TimeLeft = RoundLength;
+	if (TActorIterator<ADirectionalLight> It(GetWorld()); It)
+	{
+		Moon = It->GetLightComponent();
+		MoonIntensity = Moon->Intensity;
+	}
 
 	StartLoop(TEXT("S_RainLoop"), 0.55f);
 	StartLoop(TEXT("S_AmbienceLoop"), 0.7f);
@@ -159,6 +184,10 @@ void ADecoyRound::Confirm()
 	{
 	case EDecoyPhase::Title:		SetPhase(EDecoyPhase::HowToPlay); break;
 	case EDecoyPhase::HowToPlay:	SetPhase(EDecoyPhase::Playing); break;
+	case EDecoyPhase::Cleared:
+		UE_LOG(LogDecoyHorde, Log, TEXT("ROUND on to the yard"));
+		UGameplayStatics::OpenLevel(this, FName("/Game/Decoy/Maps/L_Depot"), true, TEXT("Play"));
+		break;
 	case EDecoyPhase::Won:
 	case EDecoyPhase::Lost:			Restart(true); break;
 	default: break;
@@ -180,8 +209,9 @@ void ADecoyRound::Cancel()
 void ADecoyRound::Restart(bool bSkipTitle)
 {
 	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND restart, %s"), bSkipTitle ? TEXT("retry") : TEXT("title"));
-	const FString Map = UGameplayStatics::GetCurrentLevelName(this, true);
-	UGameplayStatics::OpenLevel(this, FName(*Map), true, bSkipTitle ? TEXT("Play") : TEXT(""));
+	// dying in the yard starts the yard again, with what was carried in; anything else goes back to the street
+	const bool bYard = IsDepot() && bSkipTitle && Phase == EDecoyPhase::Lost;
+	UGameplayStatics::OpenLevel(this, bYard ? FName("/Game/Decoy/Maps/L_Depot") : FName("/Game/Decoy/Maps/L_Street"), true, bSkipTitle ? TEXT("Play") : TEXT(""));
 }
 
 void ADecoyRound::EndRound(bool bWon, const FString& Reason)
@@ -192,7 +222,20 @@ void ADecoyRound::EndRound(bool bWon, const FString& Reason)
 	}
 	EndReason = Reason;
 	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND %s: %s, %.1f s left, %d kills, %d shots"), bWon ? TEXT("WON") : TEXT("LOST"), *Reason, TimeLeft, Kills, Shots);
-	SetPhase(bWon ? EDecoyPhase::Won : EDecoyPhase::Lost);
+	const bool bOnward = bWon && !IsDepot();
+	if (bOnward)
+	{
+		UDecoyAssets* Assets = UDecoyAssets::Get(this);
+		const ADecoyPlayerCharacter* Pawn = Player();
+		if (Assets && Pawn)
+		{
+			Pawn->SaveLoadout(Assets->Loadout);
+			Assets->Loadout.Kills = Kills;
+			Assets->Loadout.Shots = Shots;
+			Assets->Loadout.Time = GetRoundTime();
+		}
+	}
+	SetPhase(bOnward ? EDecoyPhase::Cleared : bWon ? EDecoyPhase::Won : EDecoyPhase::Lost);
 	UDecoyAssets::Play2D(this, bWon ? TEXT("S_Win") : TEXT("S_Lose"), 0, 0.9f);
 
 	// nothing attacks behind an end screen
@@ -213,19 +256,57 @@ void ADecoyRound::OnPlayerDied()
 void ADecoyRound::OnZombieDied(ADecoyZombie* Zombie)
 {
 	++Kills;
-	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + ReinforceDelay);
+	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + ReinforceDelay * (IsDepot() ? 2.2f : 1.0f));
 	TickDirector();
+}
+
+bool ADecoyRound::IsDepot() const
+{
+	return GetWorld() && GetWorld()->GetMapName().Contains(TEXT("L_Depot"));
+}
+
+float ADecoyRound::GetGateProgress() const
+{
+	return GateStart > 0.0 ? FMath::Clamp(static_cast<float>(GetWorld()->GetTimeSeconds() - GateStart) / GateTime, 0.0f, 1.0f) : 0.0f;
+}
+
+void ADecoyRound::OnAlarm(const FVector& Location, float Seconds)
+{
+	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND car alarm at %s"), *Location.ToCompactString());
+	if (Phase == EDecoyPhase::Playing && !IsDepot())
+	{
+		LureUntil = FMath::Max(LureUntil, GetWorld()->GetTimeSeconds() + Seconds);
+	}
+}
+
+void ADecoyRound::OnGenerator(const FVector& Location)
+{
+	if (Phase != EDecoyPhase::Playing || GateStart > 0.0)
+	{
+		return;
+	}
+	GateStart = GetWorld()->GetTimeSeconds();
+	for (TActorIterator<ADecoyRollGate> It(GetWorld()); It; ++It)
+	{
+		It->Open(GateTime);
+	}
+	SetStage(3);
 }
 
 void ADecoyRound::OnGunshot(const FVector& Location)
 {
 	++Shots;
+	OnLoudNoise(Location);
+}
+
+void ADecoyRound::OnLoudNoise(const FVector& Location)
+{
 	if (Phase != EDecoyPhase::Playing)
 	{
 		return;
 	}
 	const bool bInAlley = InMarker(FName("DecoyZone"), Location);
-	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND gunshot at %s%s"), *Location.ToCompactString(), bInAlley ? TEXT(" (decoy zone)") : TEXT(""));
+	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND loud noise at %s%s"), *Location.ToCompactString(), bInAlley ? TEXT(" (decoy zone)") : TEXT(""));
 	if (bInAlley && Stage >= 2)
 	{
 		// only the decoy empties the gate; shooting anywhere else brings more of them
@@ -301,7 +382,7 @@ void ADecoyRound::TickDirector()
 	const bool bPlaying = Phase == EDecoyPhase::Playing && Pawn && !Pawn->IsDead();
 	const double Now = GetWorld()->GetTimeSeconds();
 
-	// reinforcements keep the gate blocked, but not while the horde is away following a shot
+	// reinforcements keep the gate blocked (in the yard: keep coming at the generator), but not while the horde is away following a shot
 	if (bPlaying && Stage >= 3 && Now >= NextReinforceTime && Now >= LureUntil)
 	{
 		int32 Horde = 0;
@@ -325,7 +406,7 @@ void ADecoyRound::TickDirector()
 					}
 				}
 			}
-			NextReinforceTime = Now + ReinforceDelay;
+			NextReinforceTime = Now + ReinforceDelay * (IsDepot() ? 2.2f : 1.0f);
 		}
 	}
 
@@ -347,6 +428,11 @@ void ADecoyRound::TickDirector()
 		if (Zombie->IsOnPlayer())
 		{
 			Score -= 100000.0f;
+		}
+		else if (Score < 1000.0f)
+		{
+			// one that is close to the player always thinks, whatever the horde does
+			Score -= 75000.0f;
 		}
 		else if (Stage >= 3 && Zombie->GetStage() == 3)
 		{
@@ -391,6 +477,34 @@ void ADecoyRound::TickHeartbeat(float DeltaSeconds)
 	}
 }
 
+void ADecoyRound::TickLightning()
+{
+	if (!Moon)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now >= NextFlash)
+	{
+		NextFlash = Now + FMath::FRandRange(22.0f, 48.0f);
+		FlashStart = Now;
+		ThunderAt = Now + FMath::FRandRange(0.8f, 2.6f);
+	}
+	// two strokes within half a second
+	const float T = Now - FlashStart;
+	const float Flash = T < 0.6f ? FMath::Max(FMath::Exp(-T * 14.0f), T > 0.18f ? 0.7f * FMath::Exp(-(T - 0.18f) * 9.0f) : 0.0f) : 0.0f;
+	const float Wanted = MoonIntensity * (1.0f + 9.0f * Flash);
+	if (!FMath::IsNearlyEqual(Moon->Intensity, Wanted, 0.0001f))
+	{
+		Moon->SetIntensity(Wanted);
+	}
+	if (ThunderAt > 0.0 && Now >= ThunderAt)
+	{
+		ThunderAt = 0.0;
+		UDecoyAssets::Play2D(this, TEXT("S_Thunder"), 2, FMath::FRandRange(0.45f, 0.8f));
+	}
+}
+
 void ADecoyRound::TickTitleCamera()
 {
 	// the title shot drifts slowly forward
@@ -424,6 +538,7 @@ void ADecoyRound::Tick(float DeltaSeconds)
 
 	TickTitleCamera();
 	TickHeartbeat(DeltaSeconds);
+	TickLightning();
 
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (Now >= NextDirectorTime)
@@ -454,7 +569,7 @@ void ADecoyRound::Tick(float DeltaSeconds)
 		const FVector Location = Pawn->GetActorLocation();
 		if (InMarker(FName("Exit"), Location))
 		{
-			EndRound(true, TEXT("You slipped through the gate"));
+			EndRound(true, IsDepot() ? TEXT("The yard is behind you. Nobody follows") : TEXT("You slipped through the gate"));
 			return;
 		}
 		const AActor* Street = Marker(FName("StageStreet"));
@@ -462,6 +577,14 @@ void ADecoyRound::Tick(float DeltaSeconds)
 		if (Stage < 2 && Street && Location.X > Street->GetActorLocation().X)
 		{
 			SetStage(2);
+		}
+		if (IsDepot())
+		{
+			if (Stage == 3 && GetGateProgress() >= 1.0f)
+			{
+				SetStage(4);
+			}
+			return;
 		}
 		if (Stage < 3 && Gate && Location.X > Gate->GetActorLocation().X)
 		{
@@ -472,10 +595,25 @@ void ADecoyRound::Tick(float DeltaSeconds)
 
 FText ADecoyRound::GetObjective() const
 {
+	if (IsDepot())
+	{
+		switch (Stage)
+		{
+		case 1:  return LOCTEXT("Yard1", "Get into the freight yard");
+		case 2:  return LOCTEXT("Yard2", "The far gate has no power. Find the generator");
+		case 3:  return LOCTEXT("Yard3", "Hold on until the gate is open");
+		default: return LOCTEXT("Yard4", "The gate is open. Get out");
+		}
+	}
+	bool bShotgun = false;
+	for (TActorIterator<ADecoyPickup> It(GetWorld()); It; ++It)
+	{
+		bShotgun |= It->Kind == EDecoyPickup::Weapon && It->ActorHasTag(FName("Shotgun"));
+	}
 	switch (Stage)
 	{
 	case 1:  return LOCTEXT("Obj1", "Get out of the building");
-	case 2:  return TActorIterator<ADecoyPickup>(GetWorld()) ? LOCTEXT("Obj2", "Move up the street. Find the shotgun in the shop") : LOCTEXT("Obj2b", "Move on up the street to the gate");
+	case 2:  return bShotgun ? LOCTEXT("Obj2", "Move up the street. Find the shotgun in the shop") : LOCTEXT("Obj2b", "Move on up the street to the gate");
 	case 3:  return LOCTEXT("Obj3", "The horde blocks the gate. Draw them away");
 	default: return LOCTEXT("Obj4", "They took the bait. Reach the gate");
 	}
@@ -483,11 +621,21 @@ FText ADecoyRound::GetObjective() const
 
 FText ADecoyRound::GetHint() const
 {
+	if (IsDepot())
+	{
+		switch (Stage)
+		{
+		case 1:  return LOCTEXT("YardHint1", "Take what lies around. Red barrels explode when you shoot them.");
+		case 2:  return LOCTEXT("YardHint2", "The generator is loud. Look for ammunition and a way out before you press E.");
+		case 3:  return LOCTEXT("YardHint3", "They all hear it. Keep moving between the containers.");
+		default: return LOCTEXT("YardHint4", "Do not stop to fight.");
+		}
+	}
 	switch (Stage)
 	{
 	case 1:  return LOCTEXT("Hint1", "One of them is outside. A head shot kills at once. Every shot is heard.");
-	case 2:  return LOCTEXT("Hint2", "They hear you run. Crouch to stay quiet, and stay 5 m away or they smell you.");
-	case 3:  return LOCTEXT("Hint3", "There are too many to shoot. Go deep into the side alley and fire one shot.");
+	case 2:  return LOCTEXT("Hint2", "They hear you run. Crouch to stay quiet and hard to see. Press E at a parked car to set off its alarm.");
+	case 3:  return LOCTEXT("Hint3", "Too many to shoot. Go deep into the side alley and fire one shot. A rifle lies back there.");
 	default: return LOCTEXT("Hint4", "Leave the alley the way you came in. Run.");
 	}
 }

@@ -1,6 +1,8 @@
 // Decoy: Horde Protocol
 
 #include "DecoyProps.h"
+#include "Components/PointLightComponent.h"
+#include "DecoyRound.h"
 #include "DecoyAssets.h"
 #include "DecoyHorde.h"
 #include "DecoyPlayerCharacter.h"
@@ -154,26 +156,65 @@ void ADecoyRain::BeginPlay()
 
 ADecoyPickup::ADecoyPickup()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.1f;
+
 	Trigger = CreateDefaultSubobject<USphereComponent>(TEXT("Trigger"));
 	RootComponent = Trigger;
 	Trigger->SetSphereRadius(130.0f);
 	Trigger->SetCollisionProfileName(FName("OverlapAllDynamic"));
+	Trigger->SetCanEverAffectNavigation(false);
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(RootComponent);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Glow = CreateDefaultSubobject<UPointLightComponent>(TEXT("Glow"));
+	Glow->SetupAttachment(RootComponent);
+	Glow->SetRelativeLocation(FVector(0.0, 0.0, 45.0));
+	Glow->SetIntensityUnits(ELightUnits::Candelas);
+	Glow->SetIntensity(1.1f);
+	Glow->SetAttenuationRadius(260.0f);
+	Glow->SetLightColor(FLinearColor(1.0f, 0.78f, 0.45f));
+	Glow->SetCastShadows(false);
 }
 
-void ADecoyPickup::NotifyActorBeginOverlap(AActor* Other)
+void ADecoyPickup::Tick(float DeltaSeconds)
 {
-	Super::NotifyActorBeginOverlap(Other);
+	Super::Tick(DeltaSeconds);
 
-	ADecoyPlayerCharacter* Player = Cast<ADecoyPlayerCharacter>(Other);
-	if (Player && !Player->IsDead() && WeaponClass)
+	const ADecoyRound* Round = ADecoyRound::Get(this);
+	ADecoyPlayerCharacter* Player = Cast<ADecoyPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!Player || Player->IsDead() || !Round || Round->GetPhase() != EDecoyPhase::Playing || !Trigger->IsOverlappingActor(Player))
 	{
-		UE_LOG(LogDecoyHorde, Log, TEXT("ROUND picked up %s"), *WeaponClass->GetName());
-		UDecoyAssets::Play2D(this, TEXT("S_ShotgunReload"), 0, 1.0f);
-		Player->AddWeaponClass(WeaponClass);
-		Destroy();
+		return;
 	}
+
+	static const TCHAR* Names[] = { TEXT(""), TEXT("PISTOL ROUNDS"), TEXT("SHOTGUN SHELLS"), TEXT("RIFLE ROUNDS") };
+	FString Text;
+	switch (Kind)
+	{
+	case EDecoyPickup::Weapon:
+		Text = Player->TakeWeapon(WeaponClass);
+		break;
+	case EDecoyPickup::Health:
+		if (Player->Heal(Amount))
+		{
+			Text = TEXT("BANDAGED UP");
+		}
+		break;
+	default:
+		Player->AddAmmo(static_cast<int32>(Kind), Amount);
+		Text = FString::Printf(TEXT("+%d %s"), Amount, Names[static_cast<int32>(Kind)]);
+		break;
+	}
+	if (Text.IsEmpty())
+	{
+		// nothing to gain: it stays for later
+		return;
+	}
+	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND picked up %s"), *Text);
+	Player->Tell(Text);
+	UDecoyAssets::Play2D(this, Kind == EDecoyPickup::Weapon ? TEXT("S_ShotgunReload") : Kind == EDecoyPickup::Health ? TEXT("S_Bandage") : TEXT("S_Ammo"), 0, 0.9f);
+	Destroy();
 }

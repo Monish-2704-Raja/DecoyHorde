@@ -87,7 +87,17 @@ protected:
 	TObjectPtr<UInstancedStaticMeshComponent> Drips;
 };
 
-/** Gives a weapon when the player walks over it */
+UENUM(BlueprintType, meta = (ScriptName = "DecoyPickupKind"))
+enum class EDecoyPickup : uint8
+{
+	Weapon,
+	PistolAmmo,
+	ShotgunAmmo,
+	RifleAmmo,
+	Health
+};
+
+/** A weapon, ammunition or a medical kit. Taken when the player walks over it and can use it */
 UCLASS()
 class DECOYHORDE_API ADecoyPickup : public AActor
 {
@@ -106,5 +116,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pickup")
 	TSubclassOf<AShooterWeapon> WeaponClass;
 
-	virtual void NotifyActorBeginOverlap(AActor* Other) override;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pickup")
+	EDecoyPickup Kind = EDecoyPickup::Weapon;
+
+	/** Rounds, or health points */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pickup")
+	int32 Amount = 0;
+
+	/** A faint light so that it can be found in the dark */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Pickup")
+	TObjectPtr<class UPointLightComponent> Glow;
+
+	virtual void Tick(float DeltaSeconds) override;
 };
