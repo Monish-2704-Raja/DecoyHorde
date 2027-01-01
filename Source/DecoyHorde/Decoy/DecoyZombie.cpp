@@ -223,7 +223,7 @@ void ADecoyZombie::Setup(int32 Look, int32 InStage, int32 Level)
 	bBrute = L == 2 && Look % 5 == 3;
 	const float Healths[] = { 85.0f, 100.0f, 130.0f };
 	const float Damages[] = { 14.0f, 18.0f, 24.0f };
-	const float Speeds[] = { 0.93f, 1.0f, 1.13f };
+	const float Speeds[] = { 0.93f, 1.0f, 1.24f };
 	const float Intervals[] = { 1.4f, 1.25f, 1.05f };
 	const float Notices[] = { 0.55f, 0.45f, 0.3f };
 	Health = bBrute ? 340.0f : Healths[L];
@@ -231,7 +231,7 @@ void ADecoyZombie::Setup(int32 Look, int32 InStage, int32 Level)
 	AttackInterval = bBrute ? 1.9f : Intervals[L];
 	NoticeTime = Notices[L];
 	SightRange *= L == 2 ? 1.25f : 1.0f;
-	StaggerCooldown *= bBrute ? 2.2f : 1.0f;
+	StaggerCooldown *= bBrute ? 3.0f : L == 2 ? 2.2f : 1.0f;
 	SetActorScale3D(FVector(bBrute ? 1.1f : Random.FRandRange(0.95f, 1.04f)));
 
 	// and no two walk at the same pace

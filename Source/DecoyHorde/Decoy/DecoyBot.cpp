@@ -215,12 +215,14 @@ bool UDecoyBot::Fight(float Range, float DeltaSeconds)
 
 	Hold(EKeys::W, false);
 	Hold(EKeys::LeftShift, false);
-	const FVector Head = Best->GetMesh()->GetBoneLocation(FName("head")) + FVector(0.0, 0.0, 4.0);
-	LookAt(Head, DeltaSeconds, 11.0f);
+	// -DecoyHuman: an ordinary player, who aims at the body and takes a moment over it
+	static const bool bHuman = FParse::Param(FCommandLine::Get(), TEXT("DecoyHuman"));
+	const FVector Head = Best->GetMesh()->GetBoneLocation(bHuman ? FName("spine_04") : FName("head")) + FVector(0.0, 0.0, 4.0);
+	LookAt(Head, DeltaSeconds, bHuman ? 5.0f : 11.0f);
 
 	const double Now = GetWorld()->GetTimeSeconds();
 	const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(View.Vector() | (Head - Eye).GetSafeNormal(), -1.0, 1.0)));
-	if (Now >= NextClickTime && Off < FMath::RadiansToDegrees(FMath::Atan(9.0f / BestDistance)))
+	if (Now >= NextClickTime && Off < FMath::RadiansToDegrees(FMath::Atan((bHuman ? 24.0f : 9.0f) / BestDistance)))
 	{
 		const ADecoyGun* Gun = Cast<ADecoyGun>(Player->GetCurrentWeapon());
 		const bool bAuto = Gun && (Gun->GetDisplayName().Contains(TEXT("Rifle")) || Gun->GetDisplayName().Contains(TEXT("Storm")));

@@ -113,7 +113,7 @@ void ADecoyRound::BeginPlay()
 	}
 
 	const float Lengths[] = { 200.0f, 240.0f, 270.0f };
-	const float Scales[] = { 1.3f, 2.2f, 1.6f };
+	const float Scales[] = { 1.3f, 2.2f, 1.0f };
 	RoundLength = Lengths[Level - 1];
 	ReinforceScale = Scales[Level - 1];
 	GateTime = Level == 3 ? 30.0f : 25.0f;
@@ -310,7 +310,7 @@ void ADecoyRound::OnZombieDied(ADecoyZombie* Zombie)
 		Corpses[0]->Destroy();
 		Corpses.RemoveAt(0);
 	}
-	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + ReinforceDelay * ReinforceScale);
+	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + (Level == 3 && GeneratorsOn == 0 ? 6.0 : ReinforceDelay * ReinforceScale));
 	TickDirector();
 }
 
@@ -450,14 +450,16 @@ void ADecoyRound::TickDirector()
 
 	// reinforcements keep the gate blocked (in the yard: keep coming at the generator), but not while the horde is away following a shot
 	const bool bHunted = Stage >= 3 || GeneratorsOn > 0;
-	if (bPlaying && bHunted && Now >= NextReinforceTime && Now >= LureUntil)
+	// the camp is never quiet, even before the first generator runs
+	const bool bTrickle = Level == 3 && Stage == 2 && GeneratorsOn == 0;
+	if (bPlaying && (bHunted || bTrickle) && Now >= NextReinforceTime && Now >= LureUntil)
 	{
 		int32 Horde = 0;
 		for (const ADecoyZombie* Zombie : Zombies)
 		{
 			Horde += IsValid(Zombie) && !Zombie->IsDead() && (Zombie->GetStage() >= 3 || Stage < 3) ? 1 : 0;
 		}
-		if (Horde < MaxActiveZombies)
+		if (Horde < (bTrickle ? 4 : MaxActiveZombies))
 		{
 			TArray<AActor*> Points;
 			UGameplayStatics::GetAllActorsWithTag(this, FName("Z4"), Points);
@@ -475,11 +477,11 @@ void ADecoyRound::TickDirector()
 					UE_LOG(LogDecoyHorde, Log, TEXT("ROUND reinforcement %s"), *Zombie->GetName());
 					if (const AActor* Gate = Marker(FName("GateHold")))
 					{
-						Zombie->SetHome(Gate->GetActorLocation());
+						Zombie->SetHome(bTrickle ? Pawn->GetActorLocation() : Gate->GetActorLocation());
 					}
 				}
 			}
-			NextReinforceTime = Now + ReinforceDelay * ReinforceScale;
+			NextReinforceTime = Now + (bTrickle ? 6.0 : ReinforceDelay * ReinforceScale);
 		}
 	}
 
