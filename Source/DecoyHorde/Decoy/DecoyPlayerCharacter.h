@@ -7,6 +7,7 @@
 #include "DecoyPlayerCharacter.generated.h"
 
 class AShooterWeapon;
+class USpotLightComponent;
 
 /** First person player: walk, sprint, crouch, reload. Starts with a pistol. */
 UCLASS(abstract)
@@ -47,7 +48,19 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Weapons")
 	TSubclassOf<AShooterWeapon> StartingWeaponClass;
 
+	/** Carried light, always on */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<USpotLightComponent> Flashlight;
+
 	bool bWantsToSprint = false;
+	float BobPhase = 0.0f;
+	float BobAmount = 0.0f;
+	float DamageFlash = 0.0f;
+	float SmoothSpread = 0.0f;
+	float RecoilKick = 0.0f;
+	float RecoilReturn = 0.0f;
+	FVector FirstPersonMeshBase = FVector::ZeroVector;
+	FRotator LightLag = FRotator::ZeroRotator;
 	float FirstPersonMeshBaseZ = 0.0f;
 	float CurrentViewDrop = 0.0f;
 	float DistanceSinceStep = 0.0f;
@@ -80,6 +93,16 @@ public:
 	UFUNCTION(BlueprintPure, Category="Health")
 	float GetHealth() const { return CurrentHP; }
 
+	/** How far the crosshair is open, in degrees */
+	float GetAimSpread() const { return SmoothSpread; }
+
+	/** Called by the gun for each shot and reload */
+	void OnShotFired(bool bHeavy, bool bHitZombie, bool bKilled);
+	void OnReload(float Seconds);
+
+	virtual float TakeDamage(float Damage, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+	virtual void PlayFiringMontage(UAnimMontage* Montage) override;
+
 	UFUNCTION(BlueprintPure, Category="Weapons")
 	AShooterWeapon* GetCurrentWeapon() const;
 
@@ -88,6 +111,9 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 
+	virtual void Die() override;
+
+	void TickView(float DeltaSeconds);
 	void GiveStartingWeapon();
 	void TickFootsteps(float DeltaSeconds);
 };

@@ -2,7 +2,11 @@
 
 #include "DecoyZombie.h"
 #include "DecoyHorde.h"
+#include "DecoyAssets.h"
+#include "DecoyRound.h"
+#include "DecoyZombieAnim.h"
 #include "ShooterCharacter.h"
+#include "Engine/SkeletalMesh.h"
 #include "AIController.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
@@ -55,6 +59,15 @@ void ADecoyZombie::BeginPlay()
 
 	HomeLocation = GetActorLocation();
 	TargetLocation = HomeLocation;
+
+	GetMesh()->SetAnimInstanceClass(UDecoyZombieAnim::StaticClass());
+	for (const TCHAR* Name : { TEXT("MM_Death_Front_01"), TEXT("MM_Death_Front_02"), TEXT("MM_Death_Front_03") })
+	{
+		if (UAnimSequence* Sequence = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Characters/Mannequins/Anims/Death/%s.%s"), Name, Name)))
+		{
+			DeathAnims.Add(Sequence);
+		}
+	}
 	SetState(EDecoyZombieState::Wander);
 }
 
@@ -64,8 +77,18 @@ void ADecoyZombie::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
+		if (!bRagdoll && GetWorld()->GetTimeSeconds() >= RagdollTime)
+		{
+			StartRagdoll();
+		}
 		return;
 	}
+	if (!bActive)
+	{
+		return;
+	}
+	TickVoice();
+	TickSteps(DeltaSeconds);
 
 	AShooterCharacter* Player = FindPlayer();
 
@@ -103,7 +126,16 @@ void ADecoyZombie::SetState(EDecoyZombieState NewState)
 	}
 
 	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bFresh = State != NewState;
 	State = NewState;
+	if (UDecoyZombieAnim* Anim = GetAnim())
+	{
+		Anim->bHunting = IsOnPlayer();
+	}
+	if (bFresh && NewState == EDecoyZombieState::Notice)
+	{
+		Say(TEXT("S_ZombieAlert"), 3, 1.0f);
+	}
 	StateStartTime = Now;
 	bAttacking = false;
 
@@ -163,6 +195,83 @@ void ADecoyZombie::SetState(EDecoyZombieState NewState)
 double ADecoyZombie::TimeInState() const
 {
 	return GetWorld()->GetTimeSeconds() - StateStartTime;
+}
+
+void ADecoyZombie::Setup(int32 Look, int32 InStage)
+{
+	Stage = InStage;
+	VoiceSet = 1 + Look % 3;
+
+	const int32 Body = 1 + Look % FMath::Max(1, LookCount);
+	if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Decoy/Zombies/SKM_Zombie_%d.SKM_Zombie_%d"), Body, Body), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		GetMesh()->SetSkeletalMeshAsset(Mesh);
+	}
+
+	// no two are the same height
+	FRandomStream Random(Look * 31 + 7);
+	SetActorScale3D(FVector(Random.FRandRange(0.95f, 1.04f)));
+	if (UDecoyZombieAnim* Anim = GetAnim())
+	{
+		Anim->SetLook(Look);
+	}
+	if (InStage >= 3)
+	{
+		WanderRadius = 130.0f;
+	}
+}
+
+void ADecoyZombie::SetActive(bool bNewActive)
+{
+	if (bActive == bNewActive || IsDead())
+	{
+		return;
+	}
+	bActive = bNewActive;
+	if (!bActive)
+	{
+		SetState(EDecoyZombieState::Wander);
+	}
+}
+
+void ADecoyZombie::SetHome(const FVector& Location)
+{
+	HomeLocation = Location;
+	TargetLocation = Location;
+	SetState(EDecoyZombieState::Investigate);
+}
+
+UDecoyZombieAnim* ADecoyZombie::GetAnim() const
+{
+	return Cast<UDecoyZombieAnim>(GetMesh()->GetAnimInstance());
+}
+
+void ADecoyZombie::Say(const TCHAR* Kind, int32 Count, float Volume)
+{
+	UDecoyAssets::PlayAt(this, Kind, Count, GetActorLocation() + FVector(0.0, 0.0, 65.0), Volume);
+	NextVoiceTime = GetWorld()->GetTimeSeconds() + FMath::FRandRange(2.5f, 6.0f);
+}
+
+void ADecoyZombie::TickVoice()
+{
+	if (GetWorld()->GetTimeSeconds() >= NextVoiceTime)
+	{
+		if (NextVoiceTime > 0.0)
+		{
+			Say(IsOnPlayer() ? TEXT("S_ZombieChase") : TEXT("S_ZombieGroan"), IsOnPlayer() ? 3 : 4, IsOnPlayer() ? 0.9f : 0.6f);
+		}
+		NextVoiceTime = GetWorld()->GetTimeSeconds() + (IsOnPlayer() ? FMath::FRandRange(1.4f, 3.0f) : FMath::FRandRange(3.0f, 9.0f));
+	}
+}
+
+void ADecoyZombie::TickSteps(float DeltaSeconds)
+{
+	StepDistance += GetVelocity().Size2D() * DeltaSeconds;
+	if (StepDistance > 95.0f)
+	{
+		StepDistance = 0.0f;
+		UDecoyAssets::PlayAt(this, TEXT("S_Step"), 4, GetActorLocation() - FVector(0.0, 0.0, 85.0), 0.35f);
+	}
 }
 
 void ADecoyZombie::TickWander()
@@ -289,6 +398,7 @@ void ADecoyZombie::StartAttack()
 	AttackHitTime = Now + AttackWindup;
 	NextAttackTime = Now + FMath::Max(AttackInterval, AttackWindup);
 	PlayRandom(AttackAnims);
+	Say(TEXT("S_ZombieAttack"), 3, 1.0f);
 }
 
 void ADecoyZombie::LandAttack(AShooterCharacter* Player)
@@ -305,13 +415,14 @@ void ADecoyZombie::LandAttack(AShooterCharacter* Player)
 	if (bInReach && bInFront && !bBlocked)
 	{
 		UE_LOG(LogDecoyHorde, Log, TEXT("%s hit the player for %.0f"), *GetName(), AttackDamage);
+		UDecoyAssets::PlayAt(this, TEXT("S_Flesh"), 3, Player->GetActorLocation(), 0.9f);
 		UGameplayStatics::ApplyDamage(Player, AttackDamage, GetController(), this, UDamageType::StaticClass());
 	}
 }
 
 void ADecoyZombie::HearNoise(const FVector& Location, EDecoyNoise Kind)
 {
-	if (IsDead())
+	if (IsDead() || !bActive)
 	{
 		return;
 	}
@@ -404,6 +515,7 @@ void ADecoyZombie::Stagger()
 	SetState(EDecoyZombieState::Hit);
 	GetCharacterMovement()->StopMovementImmediately();
 	PlayRandom(StaggerAnims);
+	Say(TEXT("S_ZombieHit"), 2, 0.9f);
 }
 
 void ADecoyZombie::Die(const FVector& Impulse, FName Bone)
@@ -415,14 +527,42 @@ void ADecoyZombie::Die(const FVector& Impulse, FName Bone)
 	GetCharacterMovement()->DisableMovement();
 	GetCharacterMovement()->SetAvoidanceEnabled(false);
 
-	GetMesh()->SetCollisionProfileName(FName("Ragdoll"));
-	GetMesh()->SetSimulatePhysics(true);
-	if (!Impulse.IsNearlyZero())
+	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+
+	// falls by itself for a moment, then physics takes over
+	DeathImpulse = Impulse;
+	DeathBone = Bone;
+	RagdollTime = GetWorld()->GetTimeSeconds() + 0.45;
+	UDecoyZombieAnim* Anim = GetAnim();
+	if (Anim && DeathAnims.Num() > 0)
 	{
-		GetMesh()->AddImpulse(Impulse, Bone);
+		Anim->PlayAction(DeathAnims[FMath::RandRange(0, DeathAnims.Num() - 1)], 1.25f, true);
+	}
+	else
+	{
+		RagdollTime = 0.0;
 	}
 
+	Say(TEXT("S_ZombieDeath"), 2, 1.0f);
 	SetLifeSpan(BodyLifetime);
+	if (ADecoyRound* Round = ADecoyRound::Get(this))
+	{
+		Round->OnZombieDied(this);
+	}
+}
+
+void ADecoyZombie::StartRagdoll()
+{
+	bRagdoll = true;
+	GetMesh()->SetCollisionProfileName(FName("Ragdoll"));
+	GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	GetMesh()->SetSimulatePhysics(true);
+	if (!DeathImpulse.IsNearlyZero())
+	{
+		GetMesh()->AddImpulse(DeathImpulse * 0.5f, DeathBone);
+	}
 }
 
 AShooterCharacter* ADecoyZombie::FindPlayer() const
@@ -469,13 +609,10 @@ void ADecoyZombie::FaceTowards(const FVector& Location, float DeltaSeconds)
 
 void ADecoyZombie::PlayRandom(const TArray<TObjectPtr<UAnimSequence>>& Anims)
 {
-	UAnimInstance* Anim = GetMesh()->GetAnimInstance();
+	UDecoyZombieAnim* Anim = GetAnim();
 	if (Anim && Anims.Num() > 0)
 	{
-		if (UAnimSequence* Sequence = Anims[FMath::RandRange(0, Anims.Num() - 1)])
-		{
-			Anim->PlaySlotAnimationAsDynamicMontage(Sequence, AnimSlot, 0.1f, 0.2f);
-		}
+		Anim->PlayAction(Anims[FMath::RandRange(0, Anims.Num() - 1)]);
 	}
 }
 

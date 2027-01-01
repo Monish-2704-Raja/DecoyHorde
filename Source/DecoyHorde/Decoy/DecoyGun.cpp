@@ -3,6 +3,14 @@
 #include "DecoyGun.h"
 #include "DecoyHorde.h"
 #include "DecoyNoise.h"
+#include "DecoyAssets.h"
+#include "DecoyFx.h"
+#include "DecoyPlayerCharacter.h"
+#include "DecoyRound.h"
+#include "DecoyZombie.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -10,6 +18,71 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+
+void ADecoyGun::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UStaticMesh* Mesh = MeshName.IsEmpty() ? nullptr : UDecoyAssets::Mesh(this, MeshName))
+	{
+		StaticGun = NewObject<UStaticMeshComponent>(this);
+		StaticGun->SetStaticMesh(Mesh);
+		StaticGun->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		StaticGun->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+		StaticGun->bOnlyOwnerSee = true;
+		StaticGun->SetCastShadow(false);
+		StaticGun->SetupAttachment(GetFirstPersonMesh());
+		StaticGun->RegisterComponent();
+		StaticGun->SetRelativeTransform(MeshOffset);
+		GetFirstPersonMesh()->SetHiddenInGame(true, false);
+	}
+
+	// the flash is drawn with the gun, so that it stays on the muzzle
+	FlashCard = NewObject<UStaticMeshComponent>(this);
+	FlashCard->SetStaticMesh(UDecoyAssets::Mesh(this, TEXT("SM_MuzzleFlash")));
+	FlashCard->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FlashCard->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
+	FlashCard->bOnlyOwnerSee = true;
+	FlashCard->SetCastShadow(false);
+	FlashCard->SetupAttachment(GunMesh());
+	FlashCard->RegisterComponent();
+	FlashCard->SetRelativeLocation(MuzzleOffsetLocal);
+	FlashCard->SetVisibility(false);
+}
+
+USceneComponent* ADecoyGun::GunMesh() const
+{
+	return StaticGun ? static_cast<USceneComponent*>(StaticGun) : GetFirstPersonMesh();
+}
+
+void ADecoyGun::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (FlashLeft > 0.0f)
+	{
+		FlashLeft -= DeltaSeconds;
+		if (FlashLeft <= 0.0f)
+		{
+			FlashCard->SetVisibility(false);
+		}
+	}
+}
+
+void ADecoyGun::ShowShot(const FVector& ViewDirection)
+{
+	FlashCard->SetVisibility(true);
+	FlashCard->SetRelativeRotation(FRotator(FMath::FRandRange(0.0f, 360.0f), 0.0f, 0.0f));
+	FlashCard->SetRelativeScale3D(FVector(FMath::FRandRange(0.8f, 1.2f) * (bHeavy ? 1.8f : 1.0f)));
+	FlashLeft = 0.045f;
+
+	if (ADecoyFx* Fx = ADecoyFx::Get(this))
+	{
+		const FTransform Gun = GunMesh()->GetComponentTransform();
+		Fx->MuzzleFlash(Gun.TransformPosition(MuzzleOffsetLocal), ViewDirection, bHeavy);
+		Fx->EjectShell(Gun.TransformPosition(EjectOffsetLocal), PawnOwner->GetActorRightVector(), PawnOwner->GetVelocity(), bHeavy);
+	}
+	UDecoyAssets::Play2D(this, FireSound, 0, 1.0f);
+}
 
 void ADecoyGun::EndPlay(EEndPlayReason::Type EndPlayReason)
 {
@@ -27,6 +100,7 @@ void ADecoyGun::Fire()
 	// pulling the trigger on an empty magazine reloads instead of shooting
 	if (CurrentBullets <= 0)
 	{
+		UDecoyAssets::Play2D(this, TEXT("S_DryFire"), 0, 0.8f);
 		Reload();
 		return;
 	}
@@ -48,6 +122,10 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 		PawnOwner->GetActorEyesViewPoint(Start, ViewRotation);
 	}
 
+	ADecoyRound* Round = ADecoyRound::Get(this);
+	const int32 KillsBefore = Round ? Round->GetKills() : 0;
+	bool bAnyZombie = false;
+
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DecoyGunTrace), true, this);
 	Params.AddIgnoredActor(PawnOwner);
 	Params.bReturnPhysicalMaterial = true;
@@ -61,6 +139,19 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 		{
 			UE_LOG(LogDecoyHorde, Log, TEXT("Shot hit %s bone %s"), *GetNameSafe(Hit.GetActor()), *Hit.BoneName.ToString());
 
+			if (const ADecoyZombie* Zombie = Cast<ADecoyZombie>(Hit.GetActor()))
+			{
+				bAnyZombie = true;
+				if (ADecoyFx* Fx = Zombie->IsDead() ? nullptr : ADecoyFx::Get(this))
+				{
+					Fx->BloodHit(Hit.ImpactPoint, Direction, Hit.BoneName == FName("head"));
+				}
+			}
+			else if (ADecoyFx* Fx = ADecoyFx::Get(this))
+			{
+				Fx->BulletImpact(Hit, Direction);
+			}
+
 			if (Hit.GetActor())
 			{
 				UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Direction, Hit, PawnOwner->GetController(), this, UDamageType::StaticClass());
@@ -71,7 +162,17 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 	// after the hit, so that a wounded zombie also turns to where the shot came from
 	DecoyNoise::Report(GetWorld(), PawnOwner->GetActorLocation(), ShotNoiseRange, EDecoyNoise::Gunshot);
 
+	if (Round)
+	{
+		Round->OnGunshot(PawnOwner->GetActorLocation());
+	}
+
 	--CurrentBullets;
+	ShowShot(ViewRotation.Vector());
+	if (ADecoyPlayerCharacter* Player = Cast<ADecoyPlayerCharacter>(PawnOwner))
+	{
+		Player->OnShotFired(bHeavy, bAnyZombie, Round && Round->GetKills() > KillsBefore);
+	}
 
 	WeaponOwner->PlayFiringMontage(FiringMontage);
 	WeaponOwner->AddWeaponRecoil(FiringRecoil);
@@ -86,6 +187,11 @@ void ADecoyGun::Reload()
 	}
 
 	bReloading = true;
+	UDecoyAssets::Play2D(this, ReloadSound, 0, 0.9f);
+	if (ADecoyPlayerCharacter* Player = Cast<ADecoyPlayerCharacter>(PawnOwner))
+	{
+		Player->OnReload(ReloadTime);
+	}
 	GetWorldTimerManager().SetTimer(ReloadTimer, this, &ADecoyGun::FinishReload, FMath::Max(ReloadTime, 0.01f), false);
 }
 

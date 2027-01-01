@@ -6,6 +6,8 @@
 #include "ShooterWeapon.h"
 #include "DecoyGun.generated.h"
 
+class UStaticMeshComponent;
+
 /** Hitscan gun with a limited magazine and limited spare rounds. */
 UCLASS(abstract)
 class DECOYHORDE_API ADecoyGun : public AShooterWeapon
@@ -36,6 +38,41 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Aim", meta = (Units = "cm"))
 	float Range = 8000.0f;
 
+	/** Shown on the HUD */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FString DisplayName = TEXT("Pistol");
+
+	/** Static mesh shown in the hands instead of the skeletal one. Asset name in /Game/Decoy/Meshes */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FString MeshName;
+
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FTransform MeshOffset;
+
+	/** Muzzle and ejection port, relative to the gun mesh */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FVector MuzzleOffsetLocal = FVector(0.0, 19.0, 9.5);
+
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FVector EjectOffsetLocal = FVector(-2.0, 6.0, 9.5);
+
+	/** A heavy gun kicks more, flashes more and throws a bigger shell */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	bool bHeavy = false;
+
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FString FireSound = TEXT("S_PistolShot");
+
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FString ReloadSound = TEXT("S_PistolReload");
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> StaticGun;
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> FlashCard;
+
+	float FlashLeft = 0.0f;
 	bool bReloading = false;
 	FTimerHandle ReloadTimer;
 
@@ -54,11 +91,20 @@ public:
 	UFUNCTION(BlueprintPure, Category="Ammo")
 	int32 GetRoundsInMagazine() const { return CurrentBullets; }
 
+	const FString& GetDisplayName() const { return DisplayName; }
+	float GetSpread() const { return SpreadHalfAngle; }
+	bool IsHeavy() const { return bHeavy; }
+
+	virtual void Tick(float DeltaSeconds) override;
+
 protected:
 
+	virtual void BeginPlay() override;
 	virtual void EndPlay(EEndPlayReason::Type EndPlayReason) override;
 	virtual void Fire() override;
 	virtual void FireProjectile(const FVector& TargetLocation) override;
 
 	void FinishReload();
+	void ShowShot(const FVector& ViewDirection);
+	USceneComponent* GunMesh() const;
 };

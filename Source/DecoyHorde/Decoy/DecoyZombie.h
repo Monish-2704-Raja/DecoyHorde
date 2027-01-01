@@ -118,6 +118,23 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Animation")
 	FName AnimSlot = FName("DefaultSlot");
 
+	/** Skeletal meshes named SKM_Zombie_1, _2, ... in /Game/Decoy/Zombies */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	int32 LookCount = 4;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAnimSequence>> DeathAnims;
+
+	int32 Stage = 1;
+	int32 VoiceSet = 1;
+	bool bActive = true;
+	bool bRagdoll = false;
+	double RagdollTime = 0.0;
+	double NextVoiceTime = 0.0;
+	float StepDistance = 0.0f;
+	FVector DeathImpulse = FVector::ZeroVector;
+	FName DeathBone;
+
 	EDecoyZombieState State = EDecoyZombieState::Wander;
 	EDecoyZombieState StateAfterHit = EDecoyZombieState::Search;
 	double StateStartTime = 0.0;
@@ -153,6 +170,19 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	/** Picks the body, clothes and voice, and remembers the stage it belongs to */
+	void Setup(int32 Look, int32 InStage);
+
+	/** An inactive zombie stands idle and hears nothing */
+	void SetActive(bool bNewActive);
+	bool IsActive() const { return bActive; }
+
+	int32 GetStage() const { return Stage; }
+	bool IsOnPlayer() const { return State == EDecoyZombieState::Notice || State == EDecoyZombieState::Chase || (State == EDecoyZombieState::Hit && StateAfterHit == EDecoyZombieState::Chase); }
+
+	/** Sends it to a new place to stand around */
+	void SetHome(const FVector& Location);
 
 	/** Called by DecoyNoise::Report when a noise is in range */
 	void HearNoise(const FVector& Location, EDecoyNoise Kind);
@@ -191,6 +221,12 @@ protected:
 
 	void StartAttack();
 	void LandAttack(AShooterCharacter* Player);
+
+	void StartRagdoll();
+	void TickVoice();
+	void TickSteps(float DeltaSeconds);
+	void Say(const TCHAR* Kind, int32 Count, float Volume);
+	class UDecoyZombieAnim* GetAnim() const;
 
 	void Stagger();
 	void Die(const FVector& Impulse, FName Bone);
