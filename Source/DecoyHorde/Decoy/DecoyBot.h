@@ -56,6 +56,7 @@ protected:
 
 	void PlayWin(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	void PlayDeath(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
+	void PlaySiege(float DeltaSeconds);
 	void Tour();
 	/** Close pictures of hits, attacks, the debug ring, the shotgun and reloading */
 	void PlayAction(ADecoyPlayerCharacter& Player, float DeltaSeconds);

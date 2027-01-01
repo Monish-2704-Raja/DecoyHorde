@@ -213,7 +213,7 @@ void ADecoyRound::OnPlayerDied()
 void ADecoyRound::OnZombieDied(ADecoyZombie* Zombie)
 {
 	++Kills;
-	NextReinforceTime = GetWorld()->GetTimeSeconds() + ReinforceDelay;
+	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + ReinforceDelay);
 	TickDirector();
 }
 
@@ -224,12 +224,12 @@ void ADecoyRound::OnGunshot(const FVector& Location)
 	{
 		return;
 	}
-	LureUntil = GetWorld()->GetTimeSeconds() + 25.0;
-
 	const bool bInAlley = InMarker(FName("DecoyZone"), Location);
 	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND gunshot at %s%s"), *Location.ToCompactString(), bInAlley ? TEXT(" (decoy zone)") : TEXT(""));
 	if (bInAlley && Stage >= 2)
 	{
+		// only the decoy empties the gate; shooting anywhere else brings more of them
+		LureUntil = GetWorld()->GetTimeSeconds() + 25.0;
 		SetStage(4);
 	}
 }

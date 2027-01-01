@@ -89,7 +89,7 @@ protected:
 
 	/** Seconds after a zombie dies at the gate until another one comes out of the fog */
 	UPROPERTY(EditAnywhere, Category="Round", meta = (Units = "s"))
-	float ReinforceDelay = 4.0f;
+	float ReinforceDelay = 1.0f;
 
 	EDecoyPhase Phase = EDecoyPhase::Title;
 	int32 Stage = 1;

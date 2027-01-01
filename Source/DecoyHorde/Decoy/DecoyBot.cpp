@@ -309,6 +309,16 @@ void UDecoyBot::PlayDeath(ADecoyRound& Round, ADecoyPlayerCharacter& Player, flo
 	}
 }
 
+void UDecoyBot::PlaySiege(float DeltaSeconds)
+{
+	// tries to win by shooting alone, without the decoy. It should fail
+	FVector Goal;
+	if (!Fight(Step == 0 ? 900.0f : 1800.0f, DeltaSeconds) && MarkerAt(Step == 0 ? TEXT("StageGate") : TEXT("Exit"), Goal) && GoTo(Goal, Step > 0, DeltaSeconds) && Step == 0)
+	{
+		NextStep();
+	}
+}
+
 ADecoyZombie* UDecoyBot::Nearest(const FVector& From, float Range) const
 {
 	ADecoyZombie* Best = nullptr;
@@ -589,6 +599,10 @@ void UDecoyBot::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCom
 		else if (Plan == TEXT("death"))
 		{
 			PlayDeath(*Round, *Player, DeltaSeconds);
+		}
+		else if (Plan == TEXT("siege"))
+		{
+			PlaySiege(DeltaSeconds);
 		}
 		else
 		{
