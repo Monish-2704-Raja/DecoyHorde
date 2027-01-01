@@ -11,7 +11,7 @@ class ADecoyPlayerCharacter;
 class ADecoyZombie;
 
 /**
- *  Test player, only with -DecoyBot=win|death|timeout|tour on the command line.
+ *  Test player, only with -DecoyBot=win|death|timeout|action|tour on the command line.
  *  Presses the real keys through the player controller; only the view direction is set directly.
  */
 UCLASS()
@@ -57,5 +57,10 @@ protected:
 	void PlayWin(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	void PlayDeath(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
 	void Tour();
+	/** Close pictures of hits, attacks, the debug ring, the shotgun and reloading */
+	void PlayAction(ADecoyPlayerCharacter& Player, float DeltaSeconds);
+	ADecoyZombie* Nearest(const FVector& From, float Range) const;
+	int32 Burst = 0;
+	bool bClicked = false;
 	bool MarkerAt(const TCHAR* Tag, FVector& Out) const;
 };

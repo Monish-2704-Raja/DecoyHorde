@@ -93,6 +93,7 @@ protected:
 
 	EDecoyPhase Phase = EDecoyPhase::Title;
 	int32 Stage = 1;
+	double LastScreenWidth = 0.0;
 	float TimeLeft = 180.0f;
 	double PhaseStart = 0.0;
 	double StageStart = 0.0;

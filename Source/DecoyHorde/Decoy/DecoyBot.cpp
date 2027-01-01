@@ -309,6 +309,125 @@ void UDecoyBot::PlayDeath(ADecoyRound& Round, ADecoyPlayerCharacter& Player, flo
 	}
 }
 
+ADecoyZombie* UDecoyBot::Nearest(const FVector& From, float Range) const
+{
+	ADecoyZombie* Best = nullptr;
+	for (TActorIterator<ADecoyZombie> It(GetWorld()); It; ++It)
+	{
+		const float Distance = FVector::Dist(It->GetActorLocation(), From);
+		if (!It->IsDead() && !It->IsHidden() && Distance < Range)
+		{
+			Best = *It;
+			Range = Distance;
+		}
+	}
+	return Best;
+}
+
+void UDecoyBot::PlayAction(ADecoyPlayerCharacter& Player, float DeltaSeconds)
+{
+	const double T = GetWorld()->GetTimeSeconds() - StepStart;
+	const FVector At = Player.GetActorLocation();
+	ADecoyZombie* Target = Nearest(At, 3000.0f);
+	auto Aim = [&](FName Bone, float Speed)
+	{
+		if (Target)
+		{
+			LookAt(Target->GetMesh()->GetBoneLocation(Bone), DeltaSeconds, Speed);
+		}
+	};
+	// pictures at fixed times after the shot
+	auto Shoot = [&](const TCHAR* Name, std::initializer_list<double> Times, double Ready)
+	{
+		if (!bClicked && T > Ready)
+		{
+			bClicked = true;
+			Burst = 0;
+			Tap(EKeys::LeftMouseButton);
+			StepStart = GetWorld()->GetTimeSeconds() - Ready;
+			return false;
+		}
+		if (bClicked && Burst < static_cast<int32>(Times.size()) && T - Ready >= Times.begin()[Burst])
+		{
+			Snap(FString::Printf(TEXT("%s%d"), Name, Burst++));
+		}
+		return bClicked && Burst >= static_cast<int32>(Times.size()) && T - Ready > Times.end()[-1] + 0.3;
+	};
+	auto Next = [&]()
+	{
+		bClicked = false;
+		Burst = 0;
+		NextStep();
+	};
+
+	FVector Goal;
+	switch (Step)
+	{
+	case 0:
+		if (T > 1.0 && Burst == 0) { Tap(EKeys::H); ++Burst; }
+		Aim(FName("spine_03"), 9.0f);
+		if (MarkerAt(TEXT("StageStreet"), Goal)) { GoTo(Goal, false, DeltaSeconds, !Target); }
+		if (Target && FVector::Dist(Target->GetActorLocation(), At) < 650.0f)
+		{
+			Hold(EKeys::W, false);
+			Snap(TEXT("DebugRing"));
+			Next();
+		}
+		break;
+	case 1:
+		if (T > 0.3 && Burst == 0) { Tap(EKeys::H); ++Burst; }
+		Aim(FName("spine_03"), 12.0f);
+		if (Shoot(TEXT("BodyHit"), { 0.0, 0.15, 0.4 }, 0.7)) { Next(); }
+		break;
+	case 2:
+		if (!bClicked) { Aim(FName("head"), 14.0f); }
+		if (Shoot(TEXT("HeadShot"), { 0.0, 0.2, 0.6, 1.6 }, 0.6)) { Next(); }
+		break;
+	case 3:
+		// stands still in front of the next one and is hit
+		Aim(FName("head"), 9.0f);
+		if (Target)
+		{
+			const bool bClose = FVector::Dist(Target->GetActorLocation(), At) < 330.0f;
+			if (!bClose) { GoTo(Target->GetActorLocation(), true, DeltaSeconds, false); }
+			else
+			{
+				Hold(EKeys::W, false);
+				Hold(EKeys::LeftShift, false);
+				if (GetWorld()->GetTimeSeconds() > NextClickTime && Burst < 12)
+				{
+					NextClickTime = GetWorld()->GetTimeSeconds() + 0.3;
+					Snap(FString::Printf(TEXT("Attack%02d"), Burst++));
+				}
+			}
+		}
+		if (Burst >= 12 || T > 25.0)
+		{
+			Hold(EKeys::W, false);
+			if (MarkerAt(TEXT("ShopGun"), Goal)) { Player.SetActorLocation(Goal + FVector(0.0, 60.0, 0.0), false, nullptr, ETeleportType::TeleportPhysics); }
+			Next();
+		}
+		break;
+	case 4:
+		if (T > 1.0 && T - DeltaSeconds <= 1.0)
+		{
+			if (Target) { Player.SetActorLocation(Target->GetActorLocation() + Target->GetActorForwardVector() * 320.0, true, nullptr, ETeleportType::TeleportPhysics); }
+		}
+		if (!bClicked && T > 1.0) { Aim(FName("spine_05"), 14.0f); }
+		if (Shoot(TEXT("Shotgun"), { 0.0, 0.1, 0.3, 0.9 }, 1.8)) { Next(); }
+		break;
+	case 5:
+		if (Burst == 0) { Tap(EKeys::One); ++Burst; }
+		if (T > 0.8 && Burst == 1) { Tap(EKeys::R); ++Burst; }
+		if (T > 1.2 && Burst == 2) { Snap(TEXT("Reload0")); ++Burst; }
+		if (T > 1.8 && Burst == 3) { Snap(TEXT("Reload1")); ++Burst; }
+		if (T > 2.6) { UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+		break;
+	default:
+		break;
+	}
+}
+
 void UDecoyBot::Tour()
 {
 	// one picture from every camera tagged Shot, in order of name
@@ -355,6 +474,11 @@ void UDecoyBot::Tour()
 	if (PC->GetHUD())
 	{
 		PC->GetHUD()->bShowHUD = false;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("DecoyProfile")) && Step % 2 == 0 && T > StepStart + 1.0 && T - GetWorld()->GetDeltaSeconds() <= StepStart + 1.0)
+	{
+		UE_LOG(LogDecoyHorde, Log, TEXT("BOT profile %s"), *Shots[Index]->Tags.Last().ToString());
+		PC->ConsoleCommand(TEXT("ProfileGPU"));
 	}
 	if (Step % 2 == 0 && T > StepStart + (Index == 0 ? 5.0 : 1.3))
 	{
@@ -449,12 +573,16 @@ void UDecoyBot::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCom
 			LastStage = Round->GetStage();
 			NextShotTime = GetWorld()->GetTimeSeconds() + 2.2;
 		}
-		if (Plan != TEXT("death") && GetWorld()->GetTimeSeconds() > NextShotTime)
+		if (Plan != TEXT("death") && Plan != TEXT("action") && GetWorld()->GetTimeSeconds() > NextShotTime)
 		{
 			NextShotTime = GetWorld()->GetTimeSeconds() + (Plan == TEXT("timeout") ? 40.0 : 5.0);
 			Snap(FString::Printf(TEXT("Stage%d_%03d"), LastStage, FMath::RoundToInt(Round->GetTimeLeft())));
 		}
-		if (Plan == TEXT("win"))
+		if (Plan == TEXT("action"))
+		{
+			PlayAction(*Player, DeltaSeconds);
+		}
+		else if (Plan == TEXT("win"))
 		{
 			PlayWin(*Round, *Player, DeltaSeconds);
 		}

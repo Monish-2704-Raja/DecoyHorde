@@ -11,6 +11,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Engine/GameViewportClient.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "EngineUtils.h"
@@ -71,6 +73,10 @@ void ADecoyRound::BeginPlay()
 	// 30 frames a second keeps the laptop cool. -DecoyNoCap is for measuring
 	GEngine->SetMaxFPS(FParse::Param(FCommandLine::Get(), TEXT("DecoyNoCap")) ? 0.0f : 30.0f);
 	GAreScreenMessagesEnabled = false;
+	if (IConsoleVariable* Smoothing = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.AntiAliasingQuality")))
+	{
+		Smoothing->Set(2, ECVF_SetByCode);
+	}
 
 	TitleCamera = Marker(FName("TitleCamera"));
 	TimeLeft = RoundLength;
@@ -398,6 +404,22 @@ void ADecoyRound::TickTitleCamera()
 void ADecoyRound::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// draw the same number of pixels on a big screen as at 1080p; the last step up to the screen is a plain upscale
+	FVector2D Screen = FVector2D::ZeroVector;
+	if (GetWorld()->GetGameViewport())
+	{
+		GetWorld()->GetGameViewport()->GetViewportSize(Screen);
+	}
+	if (Screen.X > 100.0 && !FMath::IsNearlyEqual(Screen.X, LastScreenWidth))
+	{
+		LastScreenWidth = Screen.X;
+		if (IConsoleVariable* Percentage = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport")))
+		{
+			Percentage->Set(static_cast<float>(FMath::Clamp(100.0 * 1920.0 / Screen.X, 40.0, 100.0)), ECVF_SetByCode);
+			UE_LOG(LogDecoyHorde, Log, TEXT("ROUND screen %.0f x %.0f, drawn at %.0f %%"), Screen.X, Screen.Y, Percentage->GetFloat());
+		}
+	}
 
 	TickTitleCamera();
 	TickHeartbeat(DeltaSeconds);

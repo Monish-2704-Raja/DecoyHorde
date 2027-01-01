@@ -77,7 +77,7 @@ ADecoyFx::FPuff& ADecoyFx::Add(EDecoyPuff Kind)
 void ADecoyFx::MuzzleFlash(const FVector& Muzzle, const FVector& Direction, bool bBig)
 {
 	Flash->SetWorldLocation(Muzzle + Direction * 30.0f);
-	Flash->SetIntensity(bBig ? 60000.0f : 32000.0f);
+	Flash->SetIntensity(bBig ? 20000.0f : 10000.0f);
 	Flash->SetVisibility(true);
 	FlashLeft = bBig ? 0.07f : 0.05f;
 
@@ -140,7 +140,7 @@ void ADecoyFx::BulletImpact(const FHitResult& Hit, const FVector& Direction)
 
 	if (UMaterialInterface* Hole = UDecoyAssets::Material(this, TEXT("M_DecalBullet")))
 	{
-		UGameplayStatics::SpawnDecalAtLocation(this, Hole, FVector(4.0, 5.0, 5.0), Hit.ImpactPoint, (-Hit.ImpactNormal).Rotation(), 30.0f);
+		UGameplayStatics::SpawnDecalAtLocation(this, Hole, FVector(4.0, 2.8, 2.8), Hit.ImpactPoint, (-Hit.ImpactNormal).Rotation(), 30.0f);
 	}
 	UDecoyAssets::PlayAt(this, TEXT("S_Impact"), 3, Hit.ImpactPoint, 0.5f);
 }

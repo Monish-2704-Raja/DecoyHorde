@@ -134,6 +134,10 @@ def ground():
     for i in range(0,33): x=i*200; b.poly("M_RoadPaint",[(x,-7,h(x,-7)+.5),(x+110,-7,h(x+110,-7)+.5),(x+110,7,h(x+110,7)+.5),(x,7,h(x,7)+.5)],nrm=(0,0,1)) if i%2==0 else None
     for i in range(9): y=-300+i*72; b.poly("M_RoadPaint",[(3040,y,h(3040,y)+.6),(3300,y,h(3300,y)+.6),(3300,y+38,h(3300,y+38)+.6),(3040,y+38,h(3040,y+38)+.6)],nrm=(0,0,1))
     b.bake()
+    b=B("SM_KerbRamp")
+    for s,rs in ((-1,[(-100,6800)]),(1,[(-100,3000),(3400,4800),(5200,6800)])):
+        for a,c in rs: b.poly("M_Concrete",[(a,s*318,-2),(c,s*318,-2),(c,s*376,15),(a,s*376,15)],nrm=(0,-s*.28,.96))
+    b.bake()
     b=B("SM_Sidewalk")
     def slab(mat,x0,x1,y0,y1,z):
         nx,ny=max(1,int((x1-x0)/200)),max(1,int((y1-y0)/200))

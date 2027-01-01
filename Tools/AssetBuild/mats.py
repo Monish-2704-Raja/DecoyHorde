@@ -175,7 +175,7 @@ if not only or "mat" in only:
     s("M_GunMetal","Metal",Tint=(.13,.135,.15,1),Flat=.9,MetalSet=1,Wet=.25,Grime=.25,RoughScale=.85,Tile=5,Bump=.35); s("M_GunWood","Wood",Tint=(.10,.055,.033,1),Wet=.25,Grime=.35,RoughScale=.8,Tile=2)
     s("M_GunFrame","Metal",Tint=(.05,.052,.055,1),Flat=1,MetalSet=.1,Wet=.2,Grime=.2,RoughScale=.9,Tile=8,Bump=.4); s("M_SightDot","Plaster",Tint=(1.6,1.5,1.2,1),Flat=1,Wet=0,Grime=0,Bump=0)
     s("M_GunGrip","Cloth",Tint=(.05,.05,.052,1),Flat=1,MetalSet=0,Wet=.1,Grime=.2,Tile=3)
-    s("M_PlayerArms","Cloth",Tint=(.011,.012,.014,1),Flat=.6,MetalSet=0,Wet=.1,Grime=.2,Tile=5)
+    s("M_PlayerArms","Cloth",Tint=(.02,.021,.024,1),Flat=.6,MetalSet=0,Wet=.1,Grime=.2,Tile=5)
     s("M_Rubber","Cloth",Tint=(.04,.04,.04,1),Flat=1,Tile=.4); s("M_Plastic","Plaster",Tint=(.35,.34,.3,1),Bump=.2,RoughScale=.6)
     s("M_Tile","Paving",Tint=(.5,.5,.46,1),Wet=.25,Grime=.5,Tile=1.5)
     p("surfaces")
@@ -197,7 +197,7 @@ float s=a.r*.75+b.g*.45;
 float3 W=LWCHackToFloat(GetWorldPosition(Parameters));float dist=length(W-LWCHackToFloat(ResolvedView.WorldCameraOrigin));
 float e=smoothstep(0,.15,UV.x)*smoothstep(1,.85,UV.x)*smoothstep(0,.05,UV.y)*smoothstep(1,.9,UV.y);
 float k=s*e*smoothstep(40,200,dist)*lerp(1,.45,smoothstep(600,2500,dist))*Power;
-return float4(float3(.55,.66,.82)*k,k);''',lambda g:[UV(g),TM(g),CD(g),TX(g,"T_RainStreaks"),("Power",g.scalar("Power",.55))],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
+return float4(float3(.55,.66,.82)*k,k);''',lambda g:[UV(g),TM(g),CD(g),TX(g,"T_RainStreaks"),("Power",g.scalar("Power",1.5))],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
     simple("M_RainSplash",r'''
 float t=frac(Time*(1.5+CD*.7)+CD*13.7);
 float2 d=(UV-.5)*2;float l=length(d);
@@ -308,5 +308,5 @@ float iris=smoothstep(.17,.145,l);col=lerp(col,float3(.42,.46,.46)*(.7+.5*a.r),i
 Nrm=float3(0,0,1);Ro=.12;Me=0;Op=1;return col;''',"Flesh",[("Tint",(1,1,1,1))])
     skel("M_ZTeeth",r'''float4 a=Texture2DSample(TX,TXSampler,UV*5);float3 col=lerp(float3(.30,.24,.13),float3(.10,.045,.02),a.r);col=lerp(col,float3(.05,.006,.004),smoothstep(.3,.6,VC.r*(.3+a.g)));Nrm=float3(0,0,1);Ro=.25;Me=0;Op=1;return col;''',"Flesh",[("Tint",(1,1,1,1))])
     skel("M_ZHair",r'''float4 a=Texture2DSample(TX,TXSampler,float2(UV.x*1.7+VC.r*9,UV.y*.12+VC.r));float e=abs(UV.x-.5)*2;
-Nrm=normalize(float3((a.g-.5)*1.5,0,1));Ro=.5;Me=0;Op=step(e+UV.y*.55,.5+a.g*.9);return Tint.rgb*(.5+a.g);''',"Cloth",[("Tint",(.018,.013,.009,1))],blend=BM.BLEND_MASKED,two_sided=True)
+Nrm=normalize(float3((a.g-.5)*1.5,0,1));Ro=.95;Me=0;Op=step(e+UV.y*.55,.5+a.g*.9);return Tint.rgb*(.5+a.g);''',"Cloth",[("Tint",(.018,.013,.009,1))],blend=BM.BLEND_MASKED,two_sided=True)
     p("zombie mats")

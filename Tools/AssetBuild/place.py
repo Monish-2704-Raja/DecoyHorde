@@ -21,6 +21,8 @@ def sm(mesh,pos=(0,0,0),yaw=0,pitch=0,roll=0,sc=1,folder="Props",mats=None,shado
     return a
 for n in ("Start","N1","N2","N3","N4","N5","Back","S1","S2","Shop","S3","S4","S5","End"): sm("SM_Bld"+n,folder="Buildings")
 for n in ("SM_Road","SM_Sidewalk","SM_ShopRoom"): sm(n,folder="Ground")
+# an unseen slope over the kerbs, so that nobody trips on them
+for n in ("SM_KerbRamp",): a=sm(n,folder="Ground",shadow=False); a.static_mesh_component.set_visibility(False)
 sm("SM_Gate",(5550,0,-4),0,folder="Ground")
 Z=13
 # street lamps: (x, side, fault, shadows, buzz)
@@ -47,11 +49,11 @@ def light(cls,pos,I,col,radius,yaw=0,pitch=0,shadow=False,cone=None,vol=1.0,src=
     return a
 PL,SP=unreal.PointLight,unreal.SpotLight
 WARM=(1,.56,.24); COLD=(.45,.75,1); 
-light(PL,(SX0+440,-900,290),34,WARM,900,shadow=True,vol=1.5,name="ShopLamp"); light(SP,(SX0+400,-760,300),230,WARM,1500,90,-38,True,48,3.0,name="ShopSpill"); light(SP,(SX0+430,-1060,300),120,(1,.8,.55),500,0,-90,False,40,1,name="CounterLight")
+light(SP,(SX0+440,-900,290),34,WARM,900,0,-90,True,80,1.5,name="ShopLamp"); light(SP,(SX0+400,-760,300),230,WARM,1500,90,-38,True,48,3.0,name="ShopSpill"); light(SP,(SX0+430,-1060,300),120,(1,.8,.55),500,0,-90,False,40,1,name="CounterLight")
 sm("SM_Bulb",(SX0+440,-900,296),folder="Lamps",collide=False); sm("SM_Bulb",(SX0+430,-1060,310),folder="Lamps",collide=False)
 # faint moonlit fill so that the alleys read
 for q in ((3200,900,420),(3200,1500,420),(3900,2000,440),(4700,2000,440),(5000,1500,420),(5000,900,420)): light(PL,q,7,(.42,.58,1),1100,vol=1.2,name="AlleyFill")
-light(PL,(-340,0,262),11,(1,.7,.4),800,shadow=True,vol=1.2,name="HallLamp"); light(SP,(-180,0,255),70,(1,.68,.38),1400,0,-22,True,40,3.0,name="DoorSpill"); sm("SM_Bulb",(-340,0,284),folder="Lamps",collide=False)
+light(PL,(-340,0,225),2.2,(1,.7,.4),330,vol=.5,name="HallGlow"); light(SP,(-340,0,262),26,(1,.7,.4),800,0,-90,True,80,1.2,name="HallLamp"); light(SP,(-180,0,255),70,(1,.68,.38),1400,0,-22,True,40,3.0,name="DoorSpill"); sm("SM_Bulb",(-340,0,284),folder="Lamps",collide=False)
 # red hotel, green pharmacy, blue laundry signs
 light(PL,(760,520,300),10,(1,.08,.05),700,vol=2.5,name="HotelGlow"); light(PL,(2480,520,300),9,(.15,1,.5),700,vol=2.2,name="PharmacyGlow"); light(PL,(1250,-520,290),9,(.3,.6,1),700,vol=2,name="LaundryGlow")
 # floodlights behind the gate make silhouettes of the horde
@@ -107,8 +109,8 @@ def sports(x,y,yaw,z=0,roll=0,pitch=0,wheels=(1,1,1,1)):
     for (wx,wy),on in zip(((136,80),(136,-80),(-128,80),(-128,-80)),wheels):
         if on: sm(SC+"SM_SportsCar_Wheel",(x+wx*math.cos(r)-wy*math.sin(r),y+wx*math.sin(r)+wy*math.cos(r),z+34),yaw+(0 if wy>0 else 180),folder="Cars")
 def offroad(x,y,yaw,z=0,roll=0,pitch=0):
-    sm(OF+"SM_Offroad_Body",(x,y,z),yaw,pitch,roll,folder="Cars",mats={0:"M_CarOlive",2:"M_CarOlive",3:"M_Metal"}); r=math.radians(yaw)
-    for wx,wy in ((142,95),(142,-95),(-142,95),(-142,-95)): sm(OF+"SM_Offroad_Tire",(x+wx*math.cos(r)-wy*math.sin(r),y+wx*math.sin(r)+wy*math.cos(r),z+48),yaw+(0 if wy>0 else 180),folder="Cars")
+    sm(OF+"SM_Offroad_Body",(x,y,z-6),yaw,pitch,roll,folder="Cars",mats={0:"M_CarOlive",2:"M_CarOlive",3:"M_Metal"}); r=math.radians(yaw)
+    for wx,wy in ((148,82),(148,-82),(-134,82),(-134,-82)): sm(OF+"SM_Offroad_Tire",(x+wx*math.cos(r)-wy*math.sin(r),y+wx*math.sin(r)+wy*math.cos(r),z+44),yaw+(0 if wy>0 else 180),folder="Cars")
 for n in (SC+"SM_SportsCar",SC+"SM_SportsCar_Wheel",OF+"SM_Offroad_Body",OF+"SM_Offroad_Tire"): bb=E.load_asset(n).get_bounds(); p(n,bb.origin,bb.box_extent)
 sports(1120,262,4); offroad(2120,250,176); sports(2560,-120,-52); sports(3800,-268,181); offroad(4330,150,64)
 # overturned barricade line before the gate, open in the middle and at the alley mouth
