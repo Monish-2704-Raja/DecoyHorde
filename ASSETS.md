@@ -23,7 +23,11 @@ Every asset in *Decoy: Horde Protocol*. Nothing was bought or downloaded for thi
 | Ammunition boxes and first aid kit (`SM_AmmoPistol`, `SM_AmmoShells`, `SM_AmmoRifle`, `SM_Medkit`) | `Content/Decoy/Meshes` | `kit2.py` |
 | Freight yard: containers, walls, ground, roll gate, generator, crate, light mast, barrels, shed | `Content/Decoy/Meshes` | `kit2.py` |
 | Fire and scorch materials (`M_Fire`, `M_FxFire`, `M_DecalScorch`) | `Content/Decoy/Materials` | `mats2.py` |
-| Street level `L_Street` and freight yard `L_Depot` | `Content/Decoy/Maps` | `place.py`, `depot.py`, `placelib.py` |
+| Storm machine gun (`SM_Storm`), invented design, and its ammunition box (`SM_AmmoHeavy`) | `Content/Decoy/Meshes` | `kit3.py` |
+| Quarantine camp: tent, blast wall, watch tower, cot | `Content/Decoy/Meshes` | `kit3.py` |
+| Blood: burst, mist, floor splash, wound and pool materials (`M_FxBlood`, `M_FxMist`, `M_FxSplash`, `M_DecalBlood`, `M_DecalBloodPool`) | `Content/Decoy/Materials` | `mats2.py` |
+| Machine gun sounds (`S_StormShot`, `S_StormReload`) | `Content/Decoy/Sounds` | `snd.cpp` |
+| Street `L_Street`, freight yard `L_Depot` and quarantine camp `L_Camp` | `Content/Decoy/Maps` | `place.py`, `depot.py`, `camp.py`, `placelib.py` |
 | All sounds: rain, ambience, shots, steps, groans, heartbeat, rifle, explosion, car alarm, generator, fire and others | `Content/Decoy/Sounds` | `snd.cpp`, synthesised, no recordings |
 | Zombie clothes, hair, cap, wounds and blood | inside `SKM_Zombie_1` to `4` | `zombie.py` |
 | Game code, HUD and menus | `Source/DecoyHorde/Decoy` | C++ |

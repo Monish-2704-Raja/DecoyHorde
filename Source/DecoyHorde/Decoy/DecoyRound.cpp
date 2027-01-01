@@ -6,6 +6,7 @@
 #include "DecoyAssets.h"
 #include "DecoyHorde.h"
 #include "DecoyHUD.h"
+#include "DecoyFx.h"
 #include "DecoyPlayerCharacter.h"
 #include "DecoyPlayerController.h"
 #include "DecoyZombie.h"
@@ -24,6 +25,21 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	constexpr int32 LastLevel = 3;
+
+	FName LevelPath(int32 Level)
+	{
+		return Level >= 3 ? FName("/Game/Decoy/Maps/L_Camp") : Level == 2 ? FName("/Game/Decoy/Maps/L_Depot") : FName("/Game/Decoy/Maps/L_Street");
+	}
+}
+
+const TCHAR* ADecoyRound::LevelName(int32 InLevel)
+{
+	return InLevel >= 3 ? TEXT("THE QUARANTINE CAMP") : InLevel == 2 ? TEXT("THE FREIGHT YARD") : TEXT("THE STREET");
+}
 
 #define LOCTEXT_NAMESPACE "Decoy"
 
@@ -54,20 +70,34 @@ ADecoyPlayerCharacter* ADecoyRound::Player() const
 
 AActor* ADecoyRound::Marker(FName Tag) const
 {
+	if (const TWeakObjectPtr<AActor>* Known = Markers.Find(Tag))
+	{
+		return Known->Get();
+	}
+	AActor* Found = nullptr;
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		if (It->ActorHasTag(Tag))
 		{
-			return *It;
+			Found = *It;
+			break;
 		}
 	}
-	return nullptr;
+	Markers.Add(Tag, Found);
+	return Found;
 }
 
 bool ADecoyRound::InMarker(FName Tag, const FVector& Location) const
 {
 	const AActor* Zone = Marker(Tag);
 	return Zone && Zone->GetComponentsBoundingBox(true).IsInsideXY(Location);
+}
+
+void ADecoyRound::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	// before the player arrives, who asks which level this is
+	Super::InitGame(MapName, Options, ErrorMessage);
+	Level = MapName.Contains(TEXT("L_Camp")) ? 3 : MapName.Contains(TEXT("L_Depot")) ? 2 : 1;
 }
 
 void ADecoyRound::BeginPlay()
@@ -82,12 +112,27 @@ void ADecoyRound::BeginPlay()
 		Smoothing->Set(2, ECVF_SetByCode);
 	}
 
+	const float Lengths[] = { 200.0f, 240.0f, 270.0f };
+	const float Scales[] = { 1.3f, 2.2f, 1.6f };
+	RoundLength = Lengths[Level - 1];
+	ReinforceScale = Scales[Level - 1];
+	GateTime = Level == 3 ? 30.0f : 25.0f;
+	GeneratorCount = 0;
+	for (TActorIterator<ADecoyGenerator> It(GetWorld()); It; ++It)
+	{
+		++GeneratorCount;
+	}
+	if (UDecoyAssets* Assets = UDecoyAssets::Get(this))
+	{
+		Assets->Preload();
+	}
+	ADecoyFx::Get(this);
+
 	TitleCamera = Marker(FName("TitleCamera"));
 	if (UDecoyAssets* Assets = UDecoyAssets::Get(this))
 	{
-		if (IsDepot())
+		if (IsYard())
 		{
-			RoundLength = 240.0f;
 			if (Assets->Loadout.bValid)
 			{
 				Kills = Assets->Loadout.Kills;
@@ -185,8 +230,8 @@ void ADecoyRound::Confirm()
 	case EDecoyPhase::Title:		SetPhase(EDecoyPhase::HowToPlay); break;
 	case EDecoyPhase::HowToPlay:	SetPhase(EDecoyPhase::Playing); break;
 	case EDecoyPhase::Cleared:
-		UE_LOG(LogDecoyHorde, Log, TEXT("ROUND on to the yard"));
-		UGameplayStatics::OpenLevel(this, FName("/Game/Decoy/Maps/L_Depot"), true, TEXT("Play"));
+		UE_LOG(LogDecoyHorde, Log, TEXT("ROUND on to level %d"), Level + 1);
+		UGameplayStatics::OpenLevel(this, LevelPath(Level + 1), true, TEXT("Play"));
 		break;
 	case EDecoyPhase::Won:
 	case EDecoyPhase::Lost:			Restart(true); break;
@@ -209,9 +254,9 @@ void ADecoyRound::Cancel()
 void ADecoyRound::Restart(bool bSkipTitle)
 {
 	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND restart, %s"), bSkipTitle ? TEXT("retry") : TEXT("title"));
-	// dying in the yard starts the yard again, with what was carried in; anything else goes back to the street
-	const bool bYard = IsDepot() && bSkipTitle && Phase == EDecoyPhase::Lost;
-	UGameplayStatics::OpenLevel(this, bYard ? FName("/Game/Decoy/Maps/L_Depot") : FName("/Game/Decoy/Maps/L_Street"), true, bSkipTitle ? TEXT("Play") : TEXT(""));
+	// dying starts the same level again, with what was carried in; anything else goes back to the street
+	const bool bSame = bSkipTitle && Phase == EDecoyPhase::Lost;
+	UGameplayStatics::OpenLevel(this, LevelPath(bSame ? Level : 1), true, bSkipTitle ? TEXT("Play") : TEXT(""));
 }
 
 void ADecoyRound::EndRound(bool bWon, const FString& Reason)
@@ -222,7 +267,7 @@ void ADecoyRound::EndRound(bool bWon, const FString& Reason)
 	}
 	EndReason = Reason;
 	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND %s: %s, %.1f s left, %d kills, %d shots"), bWon ? TEXT("WON") : TEXT("LOST"), *Reason, TimeLeft, Kills, Shots);
-	const bool bOnward = bWon && !IsDepot();
+	const bool bOnward = bWon && Level < LastLevel;
 	if (bOnward)
 	{
 		UDecoyAssets* Assets = UDecoyAssets::Get(this);
@@ -256,13 +301,17 @@ void ADecoyRound::OnPlayerDied()
 void ADecoyRound::OnZombieDied(ADecoyZombie* Zombie)
 {
 	++Kills;
-	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + ReinforceDelay * (IsDepot() ? 2.2f : 1.0f));
-	TickDirector();
-}
 
-bool ADecoyRound::IsDepot() const
-{
-	return GetWorld() && GetWorld()->GetMapName().Contains(TEXT("L_Depot"));
+	// bodies stay, but not without end
+	Corpses.RemoveAll([](const TWeakObjectPtr<ADecoyZombie>& Body) { return !Body.IsValid(); });
+	Corpses.Add(Zombie);
+	while (Corpses.Num() > 9)
+	{
+		Corpses[0]->Destroy();
+		Corpses.RemoveAt(0);
+	}
+	NextReinforceTime = FMath::Min(NextReinforceTime, GetWorld()->GetTimeSeconds() + ReinforceDelay * ReinforceScale);
+	TickDirector();
 }
 
 float ADecoyRound::GetGateProgress() const
@@ -273,7 +322,7 @@ float ADecoyRound::GetGateProgress() const
 void ADecoyRound::OnAlarm(const FVector& Location, float Seconds)
 {
 	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND car alarm at %s"), *Location.ToCompactString());
-	if (Phase == EDecoyPhase::Playing && !IsDepot())
+	if (Phase == EDecoyPhase::Playing && !IsYard())
 	{
 		LureUntil = FMath::Max(LureUntil, GetWorld()->GetTimeSeconds() + Seconds);
 	}
@@ -283,6 +332,21 @@ void ADecoyRound::OnGenerator(const FVector& Location)
 {
 	if (Phase != EDecoyPhase::Playing || GateStart > 0.0)
 	{
+		return;
+	}
+	++GeneratorsOn;
+	UE_LOG(LogDecoyHorde, Log, TEXT("ROUND generator %d of %d at %s"), GeneratorsOn, GeneratorCount, *Location.ToCompactString());
+	if (GeneratorsOn < GeneratorCount)
+	{
+		// the first one wakes the camp, but the gate needs both
+		StageStart = GetWorld()->GetRealTimeSeconds();
+		NextReinforceTime = GetWorld()->GetTimeSeconds() + 3.0;
+		if (const ADecoyPlayerCharacter* Pawn = Player())
+		{
+			Pawn->Tell(FString::Printf(TEXT("GENERATOR %d OF %d RUNNING"), GeneratorsOn, GeneratorCount));
+		}
+		UDecoyAssets::Play2D(this, TEXT("S_Stage"), 0, 0.6f);
+		SetStage(2);
 		return;
 	}
 	GateStart = GetWorld()->GetTimeSeconds();
@@ -346,14 +410,16 @@ ADecoyZombie* ADecoyRound::SpawnZombie(const FVector& Location, float Yaw, int32
 		return nullptr;
 	}
 
+	const double SpawnStart = FPlatformTime::Seconds();
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	ADecoyZombie* Zombie = GetWorld()->SpawnActor<ADecoyZombie>(ZombieClass, Location, FRotator(0.0f, Yaw, 0.0f), Params);
 	if (Zombie)
 	{
-		Zombie->Setup(NextLook++, ForStage);
+		Zombie->Setup(NextLook++, ForStage, Level);
 		Zombie->SetActive(false);
 		Zombies.Add(Zombie);
+		UE_LOG(LogDecoyHorde, Log, TEXT("ROUND spawned %s in %.1f ms%s"), *Zombie->GetName(), (FPlatformTime::Seconds() - SpawnStart) * 1000.0, Zombie->IsBrute() ? TEXT(" (brute)") : TEXT(""));
 	}
 	return Zombie;
 }
@@ -383,12 +449,13 @@ void ADecoyRound::TickDirector()
 	const double Now = GetWorld()->GetTimeSeconds();
 
 	// reinforcements keep the gate blocked (in the yard: keep coming at the generator), but not while the horde is away following a shot
-	if (bPlaying && Stage >= 3 && Now >= NextReinforceTime && Now >= LureUntil)
+	const bool bHunted = Stage >= 3 || GeneratorsOn > 0;
+	if (bPlaying && bHunted && Now >= NextReinforceTime && Now >= LureUntil)
 	{
 		int32 Horde = 0;
 		for (const ADecoyZombie* Zombie : Zombies)
 		{
-			Horde += IsValid(Zombie) && !Zombie->IsDead() && Zombie->GetStage() >= 3 ? 1 : 0;
+			Horde += IsValid(Zombie) && !Zombie->IsDead() && (Zombie->GetStage() >= 3 || Stage < 3) ? 1 : 0;
 		}
 		if (Horde < MaxActiveZombies)
 		{
@@ -396,8 +463,14 @@ void ADecoyRound::TickDirector()
 			UGameplayStatics::GetAllActorsWithTag(this, FName("Z4"), Points);
 			if (Points.Num() > 0)
 			{
+				// of two places, the one further from the player, so that nobody appears in plain view
 				const AActor* Point = Points[FMath::RandRange(0, Points.Num() - 1)];
-				if (ADecoyZombie* Zombie = SpawnZombie(Point->GetActorLocation(), Point->GetActorRotation().Yaw, 3))
+				const AActor* Other = Points[FMath::RandRange(0, Points.Num() - 1)];
+				if (FVector::DistSquared2D(Other->GetActorLocation(), Pawn->GetActorLocation()) > FVector::DistSquared2D(Point->GetActorLocation(), Pawn->GetActorLocation()))
+				{
+					Point = Other;
+				}
+				if (ADecoyZombie* Zombie = SpawnZombie(Point->GetActorLocation(), Point->GetActorRotation().Yaw, FMath::Min(Stage, 3)))
 				{
 					UE_LOG(LogDecoyHorde, Log, TEXT("ROUND reinforcement %s"), *Zombie->GetName());
 					if (const AActor* Gate = Marker(FName("GateHold")))
@@ -406,7 +479,7 @@ void ADecoyRound::TickDirector()
 					}
 				}
 			}
-			NextReinforceTime = Now + ReinforceDelay * (IsDepot() ? 2.2f : 1.0f);
+			NextReinforceTime = Now + ReinforceDelay * ReinforceScale;
 		}
 	}
 
@@ -569,7 +642,7 @@ void ADecoyRound::Tick(float DeltaSeconds)
 		const FVector Location = Pawn->GetActorLocation();
 		if (InMarker(FName("Exit"), Location))
 		{
-			EndRound(true, IsDepot() ? TEXT("The yard is behind you. Nobody follows") : TEXT("You slipped through the gate"));
+			EndRound(true, Level == 3 ? TEXT("The camp is behind you. Nobody follows") : Level == 2 ? TEXT("The yard is behind you") : TEXT("You slipped through the gate"));
 			return;
 		}
 		const AActor* Street = Marker(FName("StageStreet"));
@@ -578,7 +651,7 @@ void ADecoyRound::Tick(float DeltaSeconds)
 		{
 			SetStage(2);
 		}
-		if (IsDepot())
+		if (IsYard())
 		{
 			if (Stage == 3 && GetGateProgress() >= 1.0f)
 			{
@@ -595,7 +668,17 @@ void ADecoyRound::Tick(float DeltaSeconds)
 
 FText ADecoyRound::GetObjective() const
 {
-	if (IsDepot())
+	if (Level == 3)
+	{
+		switch (Stage)
+		{
+		case 1:  return LOCTEXT("Camp1", "Get through the quarantine camp");
+		case 2:  return GeneratorsOn > 0 ? LOCTEXT("Camp2b", "One generator runs. Find the second one") : LOCTEXT("Camp2", "The last gate needs two generators. Start both");
+		case 3:  return LOCTEXT("Camp3", "Stay alive until the gate is open");
+		default: return LOCTEXT("Camp4", "The gate is open. Run");
+		}
+	}
+	if (IsYard())
 	{
 		switch (Stage)
 		{
@@ -621,11 +704,21 @@ FText ADecoyRound::GetObjective() const
 
 FText ADecoyRound::GetHint() const
 {
-	if (IsDepot())
+	if (Level == 3)
 	{
 		switch (Stage)
 		{
-		case 1:  return LOCTEXT("YardHint1", "Take what lies around. Red barrels explode when you shoot them.");
+		case 1:  return LOCTEXT("CampHint1", "Take the machine gun from the crate, key 4. It shoots through them. They are faster and stronger here.");
+		case 2:  return GeneratorsOn > 0 ? LOCTEXT("CampHint2b", "The whole camp is awake now. Keep moving.") : LOCTEXT("CampHint2", "The big ones take a lot of bullets. Aim for the head.");
+		case 3:  return LOCTEXT("CampHint3", "Keep moving around the tents. Shoot the red barrels when they are close.");
+		default: return LOCTEXT("CampHint4", "Do not stop to fight.");
+		}
+	}
+	if (IsYard())
+	{
+		switch (Stage)
+		{
+		case 1:  return LOCTEXT("YardHint1", "Take the rifle beside the entrance, key 3. Red barrels explode when you shoot them.");
 		case 2:  return LOCTEXT("YardHint2", "The generator is loud. Look for ammunition and a way out before you press E.");
 		case 3:  return LOCTEXT("YardHint3", "They all hear it. Keep moving between the containers.");
 		default: return LOCTEXT("YardHint4", "Do not stop to fight.");
@@ -635,7 +728,7 @@ FText ADecoyRound::GetHint() const
 	{
 	case 1:  return LOCTEXT("Hint1", "One of them is outside. A head shot kills at once. Every shot is heard.");
 	case 2:  return LOCTEXT("Hint2", "They hear you run. Crouch to stay quiet and hard to see. Press E at a parked car to set off its alarm.");
-	case 3:  return LOCTEXT("Hint3", "Too many to shoot. Go deep into the side alley and fire one shot. A rifle lies back there.");
+	case 3:  return LOCTEXT("Hint3", "Too many to shoot. Go deep into the side alley and fire one shot.");
 	default: return LOCTEXT("Hint4", "Leave the alley the way you came in. Run.");
 	}
 }

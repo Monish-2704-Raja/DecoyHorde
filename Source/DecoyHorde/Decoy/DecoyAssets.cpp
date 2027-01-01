@@ -1,6 +1,7 @@
 // Decoy: Horde Protocol
 
 #include "DecoyAssets.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "ShooterWeapon.h"
 #include "DecoyHorde.h"
 #include "Engine/GameInstance.h"
@@ -51,6 +52,31 @@ UObject* UDecoyAssets::Find(const TCHAR* Folder, const FString& Name)
 	}
 	Loaded.Add(Path, Asset);
 	return Asset;
+}
+
+void UDecoyAssets::Preload()
+{
+	const double Start = FPlatformTime::Seconds();
+	FARFilter Filter;
+	Filter.PackagePaths = { FName("/Game/Decoy/Sounds"), FName("/Game/Decoy/Materials"), FName("/Game/Decoy/Zombies"), FName("/Game/Decoy/Blueprints"), FName("/Game/Characters/Mannequins/Anims/Death") };
+	TArray<FAssetData> Found;
+	FAssetRegistryModule::GetRegistry().GetAssets(Filter, Found);
+	int32 Count = 0;
+	for (const FAssetData& Data : Found)
+	{
+		const FString Path = Data.GetObjectPathString();
+		if (!Loaded.Contains(Path))
+		{
+			UObject* Asset = Data.GetAsset();
+			Loaded.Add(Path, Asset);
+			++Count;
+			if (USoundBase* Noise = Cast<USoundBase>(Asset))
+			{
+				UGameplayStatics::PrimeSound(Noise);
+			}
+		}
+	}
+	UE_LOG(LogDecoyHorde, Log, TEXT("Preloaded %d of %d assets in %.0f ms"), Count, Found.Num(), (FPlatformTime::Seconds() - Start) * 1000.0);
 }
 
 USoundBase* UDecoyAssets::Sound(const UObject* WorldContext, const FString& Name)

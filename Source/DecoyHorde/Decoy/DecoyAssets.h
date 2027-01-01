@@ -51,7 +51,7 @@ struct FDecoyLoadout
 
 	/** Ammunition found before the gun for it, by slot */
 	UPROPERTY()
-	int32 Pending[4] = {};
+	int32 Pending[5] = {};
 
 	UPROPERTY()
 	int32 Kills = 0;
@@ -88,6 +88,9 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 	static UDecoyAssets* Get(const UObject* WorldContext);
+
+	/** Loads everything a fight needs before it starts, so that the first shot or the first death does not stall */
+	void Preload();
 
 	static USoundBase* Sound(const UObject* WorldContext, const FString& Name);
 	static UMaterialInterface* Material(const UObject* WorldContext, const FString& Name);

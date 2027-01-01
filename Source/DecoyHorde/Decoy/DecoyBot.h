@@ -60,6 +60,9 @@ protected:
 	void PlaySiege(float DeltaSeconds);
 
 	/** The same for the second level */
+	int32 GeneratorsSeen = 0;
+	double SnapTime = 0.0;
+
 	void PlayYard(ADecoyRound& Round, ADecoyPlayerCharacter& Player, float DeltaSeconds);
 
 	/** Car alarm, barrel, every pickup, all three guns */

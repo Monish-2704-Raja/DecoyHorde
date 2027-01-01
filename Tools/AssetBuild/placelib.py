@@ -73,7 +73,7 @@ PAINT=["M_CarGrey","M_CarBlue","M_CarRust"]
 def block(pos,ext,yaw=0):
     """an unseen solid block inside a prop, so that nothing can get through it at any speed"""
     a=spawn(unreal.TriggerBox,pos,yaw,name="Block",folder="Blockers"); c=a.get_component_by_class(unreal.BoxComponent); c.set_box_extent(V3(*ext)); c.set_collision_profile_name("InvisibleWall"); c.set_editor_property("generate_overlap_events",False); return a
-SOLID={**{"SM_Container"+c:(.97,.95,.98) for c in ("Red","Blue","Green","Rust")},"SM_YardWall":(1,.6,.98),"SM_Barrier":(.94,.62,.9),"SM_Barricade":(.9,.5,.85),"SM_Sandbags":(.85,.7,.8),"SM_Dumpster":(.93,.9,.8),"SM_Barrel":(.72,.72,.96),"SM_BarrelOpen":(.72,.72,.9),"SM_Bollard":(.7,.7,.95),"SM_Hydrant":(.6,.6,.9),"SM_Bin":(.75,.75,.9),"SM_Tyres":(.5,.6,.8),"SM_Crate":(.95,.95,.97),"SM_Generator":(.93,.85,.7)}
+SOLID={**{"SM_Container"+c:(.97,.95,.98) for c in ("Red","Blue","Green","Rust")},"SM_YardWall":(1,.6,.98),"SM_Barrier":(.94,.62,.9),"SM_Barricade":(.9,.5,.85),"SM_Sandbags":(.85,.7,.8),"SM_Dumpster":(.93,.9,.8),"SM_Barrel":(.72,.72,.96),"SM_BarrelOpen":(.72,.72,.9),"SM_Bollard":(.7,.7,.95),"SM_Hydrant":(.6,.6,.9),"SM_Bin":(.75,.75,.9),"SM_Tyres":(.5,.6,.8),"SM_Crate":(.95,.95,.97),"SM_Generator":(.93,.85,.7),"SM_TWall":(1,.42,1),"SM_Cot":(.98,.95,.9)}
 _sm=sm
 def sm(mesh,pos=(0,0,0),yaw=0,pitch=0,roll=0,sc=1,**k):
     a=_sm(mesh,pos,yaw,pitch,roll,sc,**k)
@@ -82,6 +82,12 @@ def sm(mesh,pos=(0,0,0),yaw=0,pitch=0,roll=0,sc=1,**k):
         block((pos[0]+o[0]*math.cos(r)-o[1]*math.sin(r),pos[1]+o[0]*math.sin(r)+o[1]*math.cos(r),pos[2]+o[2]),(bb.box_extent.x*f[0]*s[0],bb.box_extent.y*f[1]*s[1],bb.box_extent.z*f[2]*s[2]),yaw)
     if mesh=="SM_LampPost": block((pos[0],pos[1],pos[2]+270),(13,13,270),yaw)
     if mesh=="SM_LightMast": block((pos[0],pos[1],pos[2]+300),(16,16,300),yaw)
+    if mesh=="SM_Tower": block((pos[0],pos[1],pos[2]+360),(156,156,360))  # braced on all four sides, nobody climbs it
+    if mesh=="SM_Tent":
+        for s in (-1,1):
+            block((pos[0],pos[1]+s*215,pos[2]+105),(354,9,105))
+            for dx in (-356,356): block((pos[0]+dx,pos[1]+s*172,pos[2]+105),(8,46,105))
+            for i in range(6): y0,y1=i*38,(i+1)*38; z=320-122*y1/226; block((pos[0],pos[1]+s*(y0+y1)/2,pos[2]+(z+760)/2),(362,19.5,(760-z)/2))
     return a
 def car(kind,x,y,yaw,alarm=True,col=None):
     a=spawn(unreal.DecoyCar,(x,y,0),yaw,name=kind,folder="Cars"); g=a.get_editor_property; A=lambda m:E.load_asset(m); M=lambda m:E.load_asset(f"{R}/Materials/{m}")
@@ -101,9 +107,9 @@ def offroad(x,y,yaw,**k): return car("Offroad",x,y,yaw,**k)
 PK=unreal.DecoyPickupKind
 def pickup(kind,pos,amount=0,yaw=0,weapon=None,mesh=None,tags=()):
     a=spawn(unreal.DecoyPickup,pos,yaw,name="Pickup"+kind,folder="Pickups",tags=list(tags)); m=a.get_editor_property("mesh")
-    a.set_editor_property("kind",{"gun":PK.WEAPON,"pistol":PK.PISTOL_AMMO,"shells":PK.SHOTGUN_AMMO,"rifle":PK.RIFLE_AMMO,"med":PK.HEALTH}[kind]); a.set_editor_property("amount",amount)
+    a.set_editor_property("kind",{"gun":PK.WEAPON,"pistol":PK.PISTOL_AMMO,"shells":PK.SHOTGUN_AMMO,"rifle":PK.RIFLE_AMMO,"med":PK.HEALTH,"heavy":PK.HEAVY_AMMO}[kind]); a.set_editor_property("amount",amount)
     if weapon: a.set_editor_property("weapon_class",E.load_asset(f"{R}/Blueprints/{weapon}").generated_class())
-    m.set_static_mesh(E.load_asset(MESH+"/"+(mesh or {"pistol":"SM_AmmoPistol","shells":"SM_AmmoShells","rifle":"SM_AmmoRifle","med":"SM_Medkit"}[kind]))); return a
+    m.set_static_mesh(E.load_asset(MESH+"/"+(mesh or {"pistol":"SM_AmmoPistol","shells":"SM_AmmoShells","rifle":"SM_AmmoRifle","med":"SM_Medkit","heavy":"SM_AmmoHeavy"}[kind]))); return a
 def gun(weapon,mesh,pos,yaw=0,rel=(0,0,0),rot=(0,90,0),tag="Gun"):
     a=pickup("gun",pos,0,yaw,weapon,mesh,[tag]); m=a.get_editor_property("mesh"); m.set_relative_rotation(RO(*rot),False,False); m.set_relative_location(V3(*rel),False,False); return a
 def barrel(x,y,z=0): a=spawn(unreal.DecoyBarrel,(x,y,z),rn.uniform(0,360),name="FuelBarrel",folder="Barrels"); a.get_editor_property("mesh").set_static_mesh(E.load_asset(MESH+"/SM_BarrelRed")); return a

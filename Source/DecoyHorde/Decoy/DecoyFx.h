@@ -8,6 +8,8 @@
 
 class UInstancedStaticMeshComponent;
 class UPointLightComponent;
+class UDecalComponent;
+class UMaterialInterface;
 
 enum class EDecoyPuff : uint8
 {
@@ -17,6 +19,8 @@ enum class EDecoyPuff : uint8
 	Chip,
 	Shell,
 	Fire,
+	Mist,
+	Splash,
 	Count
 };
 
@@ -42,7 +46,34 @@ class DECOYHORDE_API ADecoyFx : public AActor
 		bool bSounded = false;
 	};
 
-	static constexpr int32 PoolSize = 48;
+	/** Marks left on walls, floors and bodies. Made once; the oldest one is used again, so a fight never creates components. */
+	struct FMarks
+	{
+		TArray<UDecalComponent*> Items;
+		int32 Next = 0;
+	};
+
+	/** Blood that keeps running out of a wound for a moment */
+	struct FBleed
+	{
+		TWeakObjectPtr<USceneComponent> Body;
+		FName Bone;
+		FVector Offset = FVector::ZeroVector;
+		FVector Out = FVector::ZeroVector;
+		float Left = 0.0f;
+		float Total = 1.0f;
+		float Next = 0.0f;
+		float Speed = 60.0f;
+	};
+
+	/** A pool spreading under a body */
+	struct FSpread
+	{
+		UDecalComponent* Mark = nullptr;
+		float Age = 0.0f;
+		float Time = 6.0f;
+		float Size = 50.0f;
+	};
 
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Pools;
@@ -56,7 +87,25 @@ class DECOYHORDE_API ADecoyFx : public AActor
 	float FlashTotal = 0.05f;
 	float FlashPeak = 0.0f;
 
+	/** Everything is drawn once, tiny, at the start of a round, so that the first shot does not wait for a shader */
+	float WarmLeft = 1.5f;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UDecalComponent>> AllMarks;
+
+	FMarks Splats;
+	FMarks Drips;
+	FMarks Holes;
+	FMarks Wounds;
+	FMarks BodyPools;
+	TArray<FBleed> Bleeds;
+	TArray<FSpread> Spreads;
+	TArray<FTransform> Scratch;
+
 	FPuff& Add(EDecoyPuff Kind);
+	void MakeMarks(FMarks& Marks, const TCHAR* Material, int32 Count);
+	UDecalComponent* PlaceMark(FMarks& Marks, const FVector& Location, const FVector& Normal, float Size, float Depth = 8.0f);
+	void Drop(const FVector& Location, const FVector& Velocity, float Size);
 
 public:
 
@@ -67,7 +116,12 @@ public:
 	void MuzzleFlash(const FVector& Muzzle, const FVector& Direction, bool bBig);
 	void EjectShell(const FVector& Location, const FVector& Right, const FVector& Inherit, bool bBig);
 	void BulletImpact(const FHitResult& Hit, const FVector& Direction);
-	void BloodHit(const FVector& Location, const FVector& Direction, bool bHeadshot);
+
+	/** Blood bursts from the wound and out of the far side, splashes what is behind, marks the body and keeps running. Amount is 1 for a rifle bullet, less for one pellet. */
+	void BloodHit(const FHitResult& Hit, const FVector& Direction, bool bHeadshot, float Amount = 1.0f, bool bSound = true);
+
+	/** A wet pool grows under a body that has come to rest */
+	void BloodPool(const FVector& Location, float Size);
 
 	/** Fireball, smoke, sparks, chips and a scorch mark */
 	void Explosion(const FVector& Center);

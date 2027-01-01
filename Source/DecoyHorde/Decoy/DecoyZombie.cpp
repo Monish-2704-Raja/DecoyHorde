@@ -1,6 +1,9 @@
 // Decoy: Horde Protocol
 
 #include "DecoyZombie.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "DecoyFx.h"
 #include "DecoyHorde.h"
 #include "DecoyAssets.h"
 #include "DecoyRound.h"
@@ -61,7 +64,7 @@ void ADecoyZombie::BeginPlay()
 	TargetLocation = HomeLocation;
 
 	GetMesh()->SetAnimInstanceClass(UDecoyZombieAnim::StaticClass());
-	for (const TCHAR* Name : { TEXT("MM_Death_Front_01"), TEXT("MM_Death_Front_02"), TEXT("MM_Death_Front_03") })
+	for (const TCHAR* Name : { TEXT("MM_Death_Front_01"), TEXT("MM_Death_Front_02"), TEXT("MM_Death_Front_03"), TEXT("MM_Death_Back_01"), TEXT("MM_Death_Left_01"), TEXT("MM_Death_Right_01") })
 	{
 		if (UAnimSequence* Sequence = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Characters/Mannequins/Anims/Death/%s.%s"), Name, Name)))
 		{
@@ -77,16 +80,16 @@ void ADecoyZombie::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
-		if (!bRagdoll && GetWorld()->GetTimeSeconds() >= RagdollTime)
-		{
-			StartRagdoll();
-		}
+		TickDead(DeltaSeconds);
 		return;
 	}
 	if (!bActive)
 	{
+		// far away and unseen: no need to pose it
+		GetMesh()->bPauseAnims = !GetMesh()->WasRecentlyRendered(0.5f);
 		return;
 	}
+	GetMesh()->bPauseAnims = false;
 	TickVoice();
 	TickSteps(DeltaSeconds);
 
@@ -202,7 +205,7 @@ double ADecoyZombie::TimeInState() const
 	return GetWorld()->GetTimeSeconds() - StateStartTime;
 }
 
-void ADecoyZombie::Setup(int32 Look, int32 InStage)
+void ADecoyZombie::Setup(int32 Look, int32 InStage, int32 Level)
 {
 	Stage = InStage;
 	VoiceSet = 1 + Look % 3;
@@ -215,10 +218,24 @@ void ADecoyZombie::Setup(int32 Look, int32 InStage)
 
 	// no two are the same height
 	FRandomStream Random(Look * 31 + 7);
-	SetActorScale3D(FVector(Random.FRandRange(0.95f, 1.04f)));
+	// the first round is forgiving, the third is not; every fifth one there is a big one
+	const int32 L = FMath::Clamp(Level, 1, 3) - 1;
+	bBrute = L == 2 && Look % 5 == 3;
+	const float Healths[] = { 85.0f, 100.0f, 130.0f };
+	const float Damages[] = { 14.0f, 18.0f, 24.0f };
+	const float Speeds[] = { 0.93f, 1.0f, 1.13f };
+	const float Intervals[] = { 1.4f, 1.25f, 1.05f };
+	const float Notices[] = { 0.55f, 0.45f, 0.3f };
+	Health = bBrute ? 340.0f : Healths[L];
+	AttackDamage = bBrute ? 30.0f : Damages[L];
+	AttackInterval = bBrute ? 1.9f : Intervals[L];
+	NoticeTime = Notices[L];
+	SightRange *= L == 2 ? 1.25f : 1.0f;
+	StaggerCooldown *= bBrute ? 2.2f : 1.0f;
+	SetActorScale3D(FVector(bBrute ? 1.1f : Random.FRandRange(0.95f, 1.04f)));
 
 	// and no two walk at the same pace
-	const float Pace = Random.FRandRange(0.92f, 1.08f);
+	const float Pace = Random.FRandRange(0.92f, 1.08f) * Speeds[L] * (bBrute ? 0.9f : 1.0f);
 	WanderSpeed *= Pace;
 	InvestigateSpeed *= Pace;
 	ChaseSpeed *= Pace;
@@ -582,7 +599,15 @@ float ADecoyZombie::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 	{
 		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
 		Bone = Point.HitInfo.BoneName;
-		Impulse = Point.ShotDirection * 6000.0f;
+		Impulse = Point.ShotDirection * FMath::Lerp(2600.0f, 7000.0f, FMath::Clamp(DamageAmount / 50.0f, 0.0f, 1.0f));
+
+		// every bullet moves the body, also one that does not stop it
+		if (UDecoyZombieAnim* Anim = GetAnim())
+		{
+			const float Strength = FMath::Clamp(DamageAmount / 34.0f, 0.3f, 1.3f) * (bBrute ? 0.5f : 1.0f);
+			const FVector Arm = Point.HitInfo.ImpactPoint - GetActorLocation();
+			Anim->Hit(Point.ShotDirection * Strength, FMath::Clamp(static_cast<float>((Arm ^ Point.ShotDirection).Z) / 18.0f, -1.0f, 1.0f));
+		}
 	}
 
 	const bool bHeadshot = HeadBones.Contains(Bone);
@@ -596,7 +621,7 @@ float ADecoyZombie::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 	}
 	else
 	{
-		Stagger();
+		Stagger(Impulse.GetSafeNormal());
 	}
 
 	return Applied;
@@ -621,12 +646,14 @@ void ADecoyZombie::Blast(const FVector& Center, float Damage, AController* By)
 	}
 }
 
-void ADecoyZombie::Stagger()
+void ADecoyZombie::Stagger(const FVector& Push)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (Now < NextStaggerTime)
 	{
-		// bullets close together do not hold it in place
+		// bullets close together do not hold it in place, but they slow it down
+		UCharacterMovementComponent* Move = GetCharacterMovement();
+		Move->Velocity = Move->Velocity * (bBrute ? 0.8f : 0.5f) + Push.GetSafeNormal2D() * 50.0;
 		if (State != EDecoyZombieState::Hit && !IsOnPlayer())
 		{
 			SetState(EDecoyZombieState::Notice);
@@ -648,6 +675,7 @@ void ADecoyZombie::Stagger()
 
 	SetState(EDecoyZombieState::Hit);
 	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->Velocity = Push.GetSafeNormal2D() * 130.0;
 	PlayRandom(StaggerAnims);
 	Say(TEXT("S_ZombieHit"), 2, 0.9f);
 }
@@ -656,6 +684,8 @@ void ADecoyZombie::Die(const FVector& Impulse, FName Bone)
 {
 	SetState(EDecoyZombieState::Dead);
 
+	DeathVelocity = GetVelocity().GetClampedToMaxSize2D(450.0) * 0.7;
+	GetMesh()->bPauseAnims = false;
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
@@ -663,14 +693,24 @@ void ADecoyZombie::Die(const FVector& Impulse, FName Bone)
 
 	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 
-	// falls by itself for a moment, then physics takes over
+	// falls by itself for a moment, away from the shot, then physics takes over.
+	// A shot in the head, and an explosion, cut the strings at once
 	DeathImpulse = Impulse;
 	DeathBone = Bone;
-	RagdollTime = GetWorld()->GetTimeSeconds() + 0.45;
+	const bool bLimp = IsHead(Bone) || Impulse.Size() > 15000.0;
+	RagdollTime = GetWorld()->GetTimeSeconds() + (bLimp ? 0.1 : 0.34);
 	UDecoyZombieAnim* Anim = GetAnim();
 	if (Anim && DeathAnims.Num() > 0)
 	{
-		Anim->PlayAction(DeathAnims[FMath::RandRange(0, DeathAnims.Num() - 1)], 1.25f, true);
+		const FVector From = -Impulse.GetSafeNormal2D();
+		const float Front = From | GetActorForwardVector();
+		const float Right = From | GetActorRightVector();
+		int32 Pick = FMath::RandRange(0, FMath::Min(2, DeathAnims.Num() - 1));
+		if (DeathAnims.Num() >= 6 && !From.IsNearlyZero() && Front < 0.6f)
+		{
+			Pick = Front < -0.6f ? 3 : Right < 0.0f ? 4 : 5;
+		}
+		Anim->PlayAction(DeathAnims[Pick], 1.15f, true);
 	}
 	else
 	{
@@ -685,17 +725,96 @@ void ADecoyZombie::Die(const FVector& Impulse, FName Bone)
 	}
 }
 
+void ADecoyZombie::RememberBones(float DeltaSeconds)
+{
+	const TArray<FBodyInstance*>& Bodies = GetMesh()->Bodies;
+	LastBones.SetNum(Bodies.Num());
+	LastBonesDelta = DeltaSeconds;
+	for (int32 i = 0; i < Bodies.Num(); ++i)
+	{
+		const UBodySetup* Setup = Bodies[i] ? Bodies[i]->GetBodySetup() : nullptr;
+		LastBones[i] = Setup ? GetMesh()->GetSocketTransform(Setup->BoneName) : FTransform::Identity;
+	}
+}
+
+void ADecoyZombie::TickDead(float DeltaSeconds)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!bRagdoll)
+	{
+		if (Now >= RagdollTime)
+		{
+			StartRagdoll();
+			return;
+		}
+		// it was running, so it stumbles on
+		if (DeathVelocity.SizeSquared2D() > 400.0)
+		{
+			FHitResult Wall;
+			const FVector Here = GetActorLocation();
+			if (!GetWorld()->LineTraceSingleByObjectType(Wall, Here, Here + DeathVelocity.GetSafeNormal2D() * 60.0, FCollisionObjectQueryParams(ECC_WorldStatic)))
+			{
+				AddActorWorldOffset(FVector(DeathVelocity.X, DeathVelocity.Y, 0.0) * DeltaSeconds);
+			}
+			DeathVelocity *= FMath::Exp(-2.5f * DeltaSeconds);
+		}
+		RememberBones(DeltaSeconds);
+		return;
+	}
+
+	const double Since = Now - RagdollStart;
+	if (!bPooled && Since > 1.2)
+	{
+		bPooled = true;
+		if (ADecoyFx* Fx = ADecoyFx::Get(this))
+		{
+			Fx->BloodPool(GetMesh()->GetSocketLocation(IsHead(DeathBone) ? FName("head") : FName("spine_03")), FMath::FRandRange(42.0f, 62.0f));
+		}
+	}
+	if (!bSettled && Since > 5.0)
+	{
+		// at rest: the body stays where it is and costs nothing any more
+		bSettled = true;
+		GetMesh()->PutAllRigidBodiesToSleep();
+		GetMesh()->bNoSkeletonUpdate = true;
+		GetMesh()->SetComponentTickEnabled(false);
+		SetActorTickEnabled(false);
+	}
+}
+
 void ADecoyZombie::StartRagdoll()
 {
 	bRagdoll = true;
-	GetMesh()->SetCollisionProfileName(FName("Ragdoll"));
-	GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-	GetMesh()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
-	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-	GetMesh()->SetSimulatePhysics(true);
+	RagdollStart = GetWorld()->GetTimeSeconds();
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetCollisionProfileName(FName("Ragdoll"));
+	Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	Body->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Body->SetSimulatePhysics(true);
+
+	// go on with the speed each limb had in the animation, instead of stopping dead for a frame
+	for (int32 i = 0; i < Body->Bodies.Num(); ++i)
+	{
+		FBodyInstance* Part = Body->Bodies[i];
+		const UBodySetup* Setup = Part ? Part->GetBodySetup() : nullptr;
+		if (!Setup)
+		{
+			continue;
+		}
+		Part->LinearDamping = 0.15f;
+		Part->AngularDamping = 1.2f;
+		Part->UpdateDampingProperties();
+		FVector Speed = DeathVelocity;
+		if (LastBones.IsValidIndex(i) && LastBonesDelta > 0.001f)
+		{
+			Speed = (Body->GetSocketLocation(Setup->BoneName) - LastBones[i].GetLocation()) / LastBonesDelta;
+		}
+		Part->SetLinearVelocity(Speed.GetClampedToMaxSize(480.0), false);
+	}
 	if (!DeathImpulse.IsNearlyZero())
 	{
-		GetMesh()->AddImpulse(DeathImpulse * 0.5f, DeathBone);
+		Body->AddImpulse(DeathImpulse * 0.5f, DeathBone);
 	}
 }
 

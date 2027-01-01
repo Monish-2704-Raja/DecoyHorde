@@ -83,4 +83,8 @@ int main(int c,char**a){out=a[1];
  for(int i=1;i<3;i++){B x=Z(.7);add(x,click(U(260,380),14,5),1.4,.01);add(x,click(U(900,1300),24,9),.8,.015);add(x,env(flt(noise(.45),2,U(1500,2400),4),[](double t){return sin(PI*t/.45)*(.5+.5*sin(t*130));}),.4,.05);save("S_GateClank_"+to_string(i),verb(x,1.0,.5,2400),.85);}
  {double L=9;B x=flt(noise(L),0,420);for(auto&v:x)v*=2.2;B hi=flt(noise(L),2,1500,.6);for(size_t i=0;i<x.size();i++){double t=i/SR;x[i]=(x[i]+hi[i]*.35)*(.75+.25*sin(t*2*PI*1.3)*sin(t*2*PI*.37));}for(int k=0;k<80;k++)add(x,click(U(1400,5200),U(120,420),5),pow(U(),2)*1.6,U(0,L-.2));x.resize((size_t)(L*SR));save("S_FireLoop",loopx(x,1),.5,{},true);}
  for(int i=1;i<3;i++){double L=7;B x=Z(L);B a=flt(noise(L),0,i==1?150:110),b=flt(noise(L),0,600);double roll=0;for(size_t k=0;k<x.size();k++){double t=k/SR;if(k%4800==0)roll=U(.35,1);double e=(1-exp(-t*(i==1?9:3)))*exp(-t*(i==1?.75:.6));static double r=0;r+=(roll-r)*.0004;x[k]=(a[k]*9+b[k]*1.3*exp(-t*2.5))*e*r;}save("S_Thunder_"+to_string(i),verb(x,3.5,.5,500),.95);}
+ // ---------- third update: machine gun
+ {B x=gun(1.1,.44,1.45,1.75);save("S_StormShot",verb(echo(x,{{.15,.18},{.36,.11},{.6,.06}},1900),1.5,.42,2100),.97);}
+ {B x=Z(2.9);auto slide=[&](double at,double len,double f,double g){add(x,env(flt(noise(len),2,f,1.7),[=](double t){return sin(PI*t/len);}),g,at);};
+  add(x,click(900,45,6),1,.15);slide(.2,.3,1300,.3);add(x,click(380,26,4),.9,.62);slide(1.0,.25,1100,.3);add(x,click(460,28,5),1.3,1.3);add(x,click(1500,60),.8,1.33);slide(1.85,.16,1900,.42);add(x,click(1000,45,6),1.2,2.05);add(x,click(2200,75),.7,2.2);add(x,click(640,36,5),1.3,2.24);save("S_StormReload",verb(x,.4,.2,3200),.85);}
 }

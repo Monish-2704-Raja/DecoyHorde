@@ -68,9 +68,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Looks")
 	bool bLongGun = false;
 
-	/** Key that selects it, and the kind of ammunition it takes: 1 pistol, 2 shotgun, 3 rifle */
+	/** Key that selects it, and the kind of ammunition it takes: 1 pistol, 2 shotgun, 3 rifle, 4 machine gun */
 	UPROPERTY(EditAnywhere, Category="Ammo")
 	int32 Slot = 1;
+
+	/** How many more of them one bullet goes through */
+	UPROPERTY(EditAnywhere, Category="Aim")
+	int32 Pierce = 0;
 
 	/** View kick per shot in degrees */
 	UPROPERTY(EditAnywhere, Category="Aim")

@@ -71,7 +71,7 @@ protected:
 	float ShakeAmount = 0.0f;
 
 	/** Ammunition found before the gun for it, by slot */
-	int32 Pending[4] = {};
+	int32 Pending[5] = {};
 
 	/** What E would use now */
 	TWeakObjectPtr<ADecoyUsable> Focus;
@@ -81,6 +81,7 @@ protected:
 	void SelectPistol() { SelectSlot(1); }
 	void SelectShotgun() { SelectSlot(2); }
 	void SelectRifle() { SelectSlot(3); }
+	void SelectHeavy() { SelectSlot(4); }
 	void TickFocus();
 
 public:
@@ -123,7 +124,7 @@ public:
 	ADecoyUsable* GetFocus() const { return Focus.Get(); }
 
 	void AddAmmo(int32 Slot, int32 Rounds);
-	int32 GetPending(int32 Slot) const { return Pending[FMath::Clamp(Slot, 0, 3)]; }
+	int32 GetPending(int32 Slot) const { return Pending[FMath::Clamp(Slot, 0, 4)]; }
 
 	/** Gives the gun, or ammunition for it when it is already there. Returns the message for the screen */
 	FString TakeWeapon(const TSubclassOf<AShooterWeapon>& WeaponClass);

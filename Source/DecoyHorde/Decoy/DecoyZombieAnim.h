@@ -23,6 +23,12 @@ struct FDecoyZombiePose
 	float WalkWeight = 0.0f;
 	float RunWeight = 0.0f;
 	float ActionWeight = 0.0f;
+	/** The action before, fading out under the new one, so that two quick hits do not jump */
+	UAnimSequence* Last = nullptr;
+	double LastTime = 0.0;
+	float LastWeight = 0.0f;
+	/** The body gives way to a bullet: turn axis and degrees, in the space of the mesh */
+	FVector Flinch = FVector::ZeroVector;
 	/** 0 shambling, 1 reaching for the player */
 	float Reach = 0.0f;
 	float Twitch = 0.0f;
@@ -64,6 +70,9 @@ public:
 	/** Plays once. bHold keeps the last frame, for death */
 	void PlayAction(UAnimSequence* Sequence, float Rate = 1.0f, bool bHold = false);
 
+	/** A bullet pushes the upper body. Push is in world space, its length the strength, 1 for a rifle bullet */
+	void Hit(const FVector& Push, float Side);
+
 	virtual void NativeInitializeAnimation() override;
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 
@@ -82,6 +91,12 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UAnimSequence> ActionAnim;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> LastAnim;
+
+	FVector FlinchSpeed = FVector::ZeroVector;
+	float BlendIn = 0.12f;
 
 	float WalkAnimSpeed = 180.0f;
 	float RunAnimSpeed = 420.0f;

@@ -158,7 +158,7 @@ void ADecoyHUD::DrawHowTo(float T)
 		{ TEXT("R"), TEXT("Reload") },
 		{ TEXT("SHIFT"), TEXT("Sprint. Loud") },
 		{ TEXT("C"), TEXT("Crouch. Quiet") },
-		{ TEXT("1  2  3"), TEXT("Pistol, shotgun, rifle. Or the wheel") },
+		{ TEXT("1  2  3  4"), TEXT("Your guns. Or the wheel") },
 		{ TEXT("E"), TEXT("Use: car alarm, generator") },
 		{ TEXT("H"), TEXT("Show what they smell and hear") },
 		{ TEXT("ESC"), TEXT("Back to title") } };
@@ -174,8 +174,8 @@ void ADecoyHUD::DrawHowTo(float T)
 		{ TEXT("THEY HEAR"), TEXT("Every shot pulls them to where you fired it.") },
 		{ TEXT("THEY SEE"), TEXT("10 metres in front of them. Crouching halves it.") },
 		{ TEXT("THEY SMELL"), TEXT("Inside 5 metres they know you are there, even from behind.") },
-		{ TEXT("AIM HIGH"), TEXT("The head kills at once. The body takes three.") },
-		{ TEXT("TWO STAGES"), TEXT("The street, then the freight yard. Each has its own clock.") },
+		{ TEXT("AIM HIGH"), TEXT("The head kills at once. The body takes a few.") },
+		{ TEXT("THREE ROUNDS"), TEXT("Each is harder, and each has a new gun for you to find.") },
 		{ TEXT("BE THE DECOY"), TEXT("You cannot shoot them all. Make noise somewhere else, then go.") } };
 	Y = 268.0f;
 	for (const auto& Row : Rules)
@@ -200,7 +200,7 @@ void ADecoyHUD::DrawPlay(const ADecoyRound& Round, const ADecoyPlayerCharacter& 
 	const float Slide = (1.0f - Ramp(StageT, 0.2f, 0.7f)) * 30.0f;
 	const float In = Ramp(StageT, 0.2f, 0.7f);
 	Box(Margin, 64.0f, 3.0f, 62.0f * In, Blood);
-	Write(FString::Printf(TEXT("STAGE %d OF 2   %s   %d / 4"), Round.IsDepot() ? 2 : 1, Round.IsDepot() ? TEXT("THE FREIGHT YARD") : TEXT("THE STREET"), Round.GetStage()), Margin + 18.0f - Slide, 60.0f, Font(TEXT("Bold"), 17.0f, 260), Fade(Dim, In));
+	Write(FString::Printf(TEXT("ROUND %d OF 3   %s   %d / 4"), Round.GetLevel(), ADecoyRound::LevelName(Round.GetLevel()), Round.GetStage()), Margin + 18.0f - Slide, 60.0f, Font(TEXT("Bold"), 17.0f, 260), Fade(Dim, In));
 	Write(Round.GetObjective().ToString(), Margin + 18.0f - Slide, 86.0f, Font(TEXT("Regular"), 27.0f), Fade(Bone, In));
 
 	// the hint stays for a while, low in the middle
@@ -208,7 +208,7 @@ void ADecoyHUD::DrawPlay(const ADecoyRound& Round, const ADecoyPlayerCharacter& 
 	Write(Round.GetHint().ToString(), W * 0.5f, 862.0f, Font(TEXT("Regular"), 24.0f), Fade(Bone, HintAlpha), 0.5f);
 
 	// the yard gate on its way up
-	if (Round.IsDepot() && Round.GetStage() == 3)
+	if (Round.IsYard() && Round.GetStage() == 3)
 	{
 		const float Open = Round.GetGateProgress();
 		Write(FString::Printf(TEXT("GATE  %d %%"), FMath::FloorToInt(Open * 100.0f)), W * 0.5f, 138.0f, Font(TEXT("Bold"), 17.0f, 260), Bone, 0.5f);
@@ -310,7 +310,7 @@ void ADecoyHUD::DrawEnd(const ADecoyRound& Round, float T)
 	Shade((bWon ? 0.72f : 0.8f) * Ramp(T, 0.0f, 1.2f));
 
 	const float X = 150.0f;
-	Write(bCleared ? TEXT("STAGE 1 CLEAR") : bWon ? TEXT("YOU GOT OUT") : Round.GetTimeLeft() > 0.0f ? TEXT("YOU DIED") : TEXT("TOO LATE"), X - 6.0f, 400.0f, Font(TEXT("Bold"), 132.0f, 70), Fade(bWon ? Bone : FLinearColor(0.72f, 0.03f, 0.02f), Ramp(T, 0.5f, 1.0f)));
+	Write(bCleared ? (Round.GetLevel() == 1 ? TEXT("ROUND 1 CLEAR") : TEXT("ROUND 2 CLEAR")) : bWon ? TEXT("YOU GOT OUT") : Round.GetTimeLeft() > 0.0f ? TEXT("YOU DIED") : TEXT("TOO LATE"), X - 6.0f, 400.0f, Font(TEXT("Bold"), 132.0f, 70), Fade(bWon ? Bone : FLinearColor(0.72f, 0.03f, 0.02f), Ramp(T, 0.5f, 1.0f)));
 	Box(X, 576.0f, 430.0f * Ramp(T, 1.0f, 0.8f), 3.0f, Blood);
 	const float A = Ramp(T, 1.2f, 0.7f);
 	Write(Round.GetEndReason(), X, 598.0f, Font(TEXT("Light"), 34.0f), Fade(Bone, A));
@@ -327,7 +327,7 @@ void ADecoyHUD::DrawEnd(const ADecoyRound& Round, float T)
 	const float Pulse = 0.65f + 0.35f * FMath::Sin(T * 2.2f);
 	if (bCleared)
 	{
-		Write(TEXT("Next: the freight yard. You keep your guns, ammunition and health."), X, 800.0f, Font(TEXT("Regular"), 24.0f), Fade(Dim, A));
+		Write(Round.GetLevel() == 1 ? TEXT("Next: the freight yard. Harder, with a rifle waiting. You keep your guns, ammunition and health.") : TEXT("Next: the quarantine camp. The hardest one, with a machine gun waiting. You keep everything."), X, 800.0f, Font(TEXT("Regular"), 24.0f), Fade(Dim, A));
 	}
 	Write(bCleared ? TEXT("ENTER   CONTINUE") : bWon ? TEXT("ENTER   PLAY AGAIN") : TEXT("ENTER   RETRY"), X, 896.0f, Font(TEXT("Bold"), 22.0f, 220), Fade(Bone, Ramp(T, 1.6f, 0.6f) * Pulse));
 	Write(TEXT("ESC   TITLE"), X + 400.0f, 896.0f, Font(TEXT("Regular"), 22.0f, 220), Fade(Dim, Ramp(T, 1.6f, 0.6f)));

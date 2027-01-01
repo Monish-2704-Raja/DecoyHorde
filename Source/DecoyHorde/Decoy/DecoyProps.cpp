@@ -190,7 +190,8 @@ void ADecoyPickup::Tick(float DeltaSeconds)
 		return;
 	}
 
-	static const TCHAR* Names[] = { TEXT(""), TEXT("PISTOL ROUNDS"), TEXT("SHOTGUN SHELLS"), TEXT("RIFLE ROUNDS") };
+	static const TCHAR* Names[] = { TEXT(""), TEXT("PISTOL ROUNDS"), TEXT("SHOTGUN SHELLS"), TEXT("RIFLE ROUNDS"), TEXT("MACHINE GUN ROUNDS") };
+	const int32 AmmoSlot = Kind == EDecoyPickup::HeavyAmmo ? 4 : static_cast<int32>(Kind);
 	FString Text;
 	switch (Kind)
 	{
@@ -204,8 +205,8 @@ void ADecoyPickup::Tick(float DeltaSeconds)
 		}
 		break;
 	default:
-		Player->AddAmmo(static_cast<int32>(Kind), Amount);
-		Text = FString::Printf(TEXT("+%d %s"), Amount, Names[static_cast<int32>(Kind)]);
+		Player->AddAmmo(AmmoSlot, Amount);
+		Text = FString::Printf(TEXT("+%d %s"), Amount, Names[AmmoSlot]);
 		break;
 	}
 	if (Text.IsEmpty())

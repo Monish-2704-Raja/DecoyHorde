@@ -67,6 +67,7 @@ void UDecoyBot::Snap(const FString& Name)
 {
 	FString Folder = FPaths::ProjectSavedDir() / TEXT("BotShots");
 	FParse::Value(FCommandLine::Get(), TEXT("DecoyShots="), Folder);
+	SnapTime = FPlatformTime::Seconds();
 	FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("%s_%d_%s.png"), *Plan, RoundsDone, *Name), true, false);
 }
 
@@ -221,7 +222,9 @@ bool UDecoyBot::Fight(float Range, float DeltaSeconds)
 	const float Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(View.Vector() | (Head - Eye).GetSafeNormal(), -1.0, 1.0)));
 	if (Now >= NextClickTime && Off < FMath::RadiansToDegrees(FMath::Atan(9.0f / BestDistance)))
 	{
-		NextClickTime = Now + 0.55;
+		const ADecoyGun* Gun = Cast<ADecoyGun>(Player->GetCurrentWeapon());
+		const bool bAuto = Gun && (Gun->GetDisplayName().Contains(TEXT("Rifle")) || Gun->GetDisplayName().Contains(TEXT("Storm")));
+		NextClickTime = Now + (bAuto ? 0.18 : 0.55);
 		Tap(EKeys::LeftMouseButton);
 	}
 	return true;
@@ -249,7 +252,8 @@ void UDecoyBot::FindSolids()
 		{
 			if (Name == Known)
 			{
-				const FBox Box = Mesh->GetStaticMesh()->GetBoundingBox();
+				// a generator's cable lies on the floor and may be stepped over
+				const FBox Box = Name == TEXT("SM_Generator") ? FBox(FVector(-116.0, -54.0, 0.0), FVector(116.0, 54.0, 146.0)) : Mesh->GetStaticMesh()->GetBoundingBox();
 				const FVector Scale = Mesh->GetComponentScale();
 				const bool bPost = Name == TEXT("SM_LampPost") || Name == TEXT("SM_LightMast");
 				const FVector Centre = bPost ? Mesh->GetComponentLocation() : Mesh->GetComponentTransform().TransformPosition(Box.GetCenter());
@@ -286,7 +290,7 @@ void UDecoyBot::WatchSolids()
 				if (!Inside.Contains(Key))
 				{
 					Inside.Add(Key);
-					UE_LOG(LogDecoyHorde, Error, TEXT("BOT INSIDE: %s at %s"), *Key, *At.ToCompactString());
+					UE_LOG(LogDecoyHorde, Error, TEXT("BOT INSIDE: %s at %s, solid at %s, half %s, local %s"), *Key, *At.ToCompactString(), *Solid.Frame.GetLocation().ToCompactString(), *Solid.Half.ToCompactString(), *Local.ToCompactString());
 				}
 			}
 		}
@@ -359,7 +363,7 @@ void UDecoyBot::PlayYard(ADecoyRound& Round, ADecoyPlayerCharacter& Player, floa
 		// the rifle on the crate beside the entrance
 		if (T > 2.0 && !Fight(500.0f, DeltaSeconds) && (!MarkerAt(TEXT("RifleSpot"), Goal) || GoTo(Goal, false, DeltaSeconds)))
 		{
-			Tap(EKeys::Three);
+			Tap(Round.GetLevel() == 3 ? EKeys::Four : EKeys::Three);
 			NextStep();
 		}
 		break;
@@ -370,14 +374,19 @@ void UDecoyBot::PlayYard(ADecoyRound& Round, ADecoyPlayerCharacter& Player, floa
 		}
 		break;
 	case 2:
-		if (!Fight(900.0f, DeltaSeconds) && MarkerAt(TEXT("GenSpot"), Goal) && GoTo(Goal, false, DeltaSeconds))
+		if (!Fight(900.0f, DeltaSeconds) && MarkerAt(Round.GetGeneratorsOn() > 0 ? TEXT("GenSpot2") : TEXT("GenSpot"), Goal) && GoTo(Goal, false, DeltaSeconds))
 		{
 			NextStep();
 		}
 		break;
 	case 3:
+		if (Fight(450.0f, DeltaSeconds))
+		{
+			break;
+		}
 		for (TActorIterator<ADecoyGenerator> It(GetWorld()); It; ++It)
 		{
+			if (It->CanUse() && FVector::Dist2D(It->GetActorLocation(), Player.GetActorLocation()) < 500.0)
 			LookAt(It->GetComponentsBoundingBox().GetCenter(), DeltaSeconds, 9.0f);
 		}
 		if (T > 0.9 && NextClickTime < GetWorld()->GetTimeSeconds())
@@ -385,6 +394,14 @@ void UDecoyBot::PlayYard(ADecoyRound& Round, ADecoyPlayerCharacter& Player, floa
 			NextClickTime = GetWorld()->GetTimeSeconds() + 1.0;
 			Snap(TEXT("Generator"));
 			Tap(EKeys::E);
+		}
+		if (Round.GetStage() < 3 && Round.GetGeneratorsOn() > GeneratorsSeen)
+		{
+			// one more to go
+			GeneratorsSeen = Round.GetGeneratorsOn();
+			Step = 2;
+			StepStart = GetWorld()->GetTimeSeconds();
+			break;
 		}
 		if (Round.GetStage() >= 3)
 		{
@@ -551,8 +568,10 @@ void UDecoyBot::PlayInteract(ADecoyPlayerCharacter& Player, float DeltaSeconds)
 	case 5:
 	case 6:
 	{
-		const FKey Number[] = { EKeys::One, EKeys::Two, EKeys::Three };
-		const TCHAR* Names[] = { TEXT("Gun1"), TEXT("Gun2"), TEXT("Gun3") };
+		const ADecoyRound* Where = ADecoyRound::Get(this);
+		const bool bLast = Where && Where->GetLevel() == 3;
+		const FKey Number[] = { EKeys::One, EKeys::Two, bLast ? EKeys::Four : EKeys::Three };
+		const TCHAR* Names[] = { TEXT("Gun1"), TEXT("Gun2"), bLast ? TEXT("Gun4") : TEXT("Gun3") };
 		const int32 Gun = Step - 4;
 		if (Burst == 0)
 		{
@@ -580,7 +599,7 @@ void UDecoyBot::PlayInteract(ADecoyPlayerCharacter& Player, float DeltaSeconds)
 			Tap(EKeys::R);
 		}
 		SnapAt(2.7, *FString::Printf(TEXT("%sReload"), Names[Gun]), 5);
-		if (T > 4.8)
+		if (T > 5.8)
 		{
 			Report(TEXT("after the reload"));
 			Next();
@@ -907,7 +926,11 @@ void UDecoyBot::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCom
 	const double Real = FPlatformTime::Seconds();
 	if (LastFrame > 0.0)
 	{
-		Frames.Add(Real - LastFrame);
+		if (Real - SnapTime > 0.6)
+		{
+			// a picture stops the game for a moment, which says nothing about playing
+			Frames.Add(Real - LastFrame);
+		}
 	}
 	LastFrame = Real;
 
@@ -1034,7 +1057,7 @@ void UDecoyBot::TickComponent(float DeltaSeconds, ELevelTick TickType, FActorCom
 		{
 			PlayInteract(*Player, DeltaSeconds);
 		}
-		else if (Plan == TEXT("win") && Round->IsDepot())
+		else if (Plan == TEXT("win") && Round->IsYard())
 		{
 			PlayYard(*Round, *Player, DeltaSeconds);
 		}

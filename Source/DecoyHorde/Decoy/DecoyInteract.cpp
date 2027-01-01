@@ -218,7 +218,7 @@ ADecoyGenerator::ADecoyGenerator()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
-	UseRange = 120.0f;
+	UseRange = 190.0f;
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;
@@ -248,6 +248,7 @@ void ADecoyGenerator::Use(ADecoyPlayerCharacter& Player)
 		return;
 	}
 	bRunning = true;
+	NoiseUntil = GetWorld()->GetTimeSeconds() + 14.0;
 	SetActorTickEnabled(true);
 	Lamp->SetLightColor(FLinearColor(0.15f, 1.0f, 0.25f));
 	Lamp->SetIntensity(5.0f);
@@ -267,7 +268,7 @@ void ADecoyGenerator::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const double Now = GetWorld()->GetTimeSeconds();
 	const ADecoyRound* Round = ADecoyRound::Get(this);
-	if (Now >= NextNoise && Round && Round->GetStage() == 3)
+	if (Now >= NextNoise && Round && (Round->GetStage() == 3 || (Round->GetStage() < 3 && Now < NoiseUntil)))
 	{
 		NextNoise = Now + 2.0;
 		DecoyNoise::Report(GetWorld(), GetActorLocation(), 6000.0f, EDecoyNoise::Alarm);

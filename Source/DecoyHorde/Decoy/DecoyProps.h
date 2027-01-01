@@ -94,7 +94,8 @@ enum class EDecoyPickup : uint8
 	PistolAmmo,
 	ShotgunAmmo,
 	RifleAmmo,
-	Health
+	Health,
+	HeavyAmmo
 };
 
 /** A weapon, ammunition or a medical kit. Taken when the player walks over it and can use it */

@@ -51,7 +51,7 @@ protected:
 
 	/** How long the body stays after death */
 	UPROPERTY(EditAnywhere, Category="Health", meta = (Units = "s"))
-	float BodyLifetime = 20.0f;
+	float BodyLifetime = 90.0f;
 
 	/** The player is smelled inside this distance */
 	UPROPERTY(EditAnywhere, Category="Senses", meta = (Units = "cm"))
@@ -146,6 +146,19 @@ protected:
 	bool bActive = true;
 	bool bRagdoll = false;
 	double RagdollTime = 0.0;
+	double RagdollStart = 0.0;
+	bool bPooled = false;
+	bool bSettled = false;
+	bool bBrute = false;
+
+	/** How it was moving when it died; the body slides on */
+	FVector DeathVelocity = FVector::ZeroVector;
+
+	/** Where each physics body was one frame ago, so that the fall goes on at the speed of the animation */
+	TArray<FTransform> LastBones;
+	float LastBonesDelta = 0.0f;
+	void RememberBones(float DeltaSeconds);
+	void TickDead(float DeltaSeconds);
 	double NextVoiceTime = 0.0;
 	float StepDistance = 0.0f;
 	FVector DeathImpulse = FVector::ZeroVector;
@@ -200,7 +213,9 @@ public:
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	/** Picks the body, clothes and voice, and remembers the stage it belongs to */
-	void Setup(int32 Look, int32 InStage);
+	void Setup(int32 Look, int32 InStage, int32 Level = 1);
+	bool IsBrute() const { return bBrute; }
+	bool IsHead(FName Bone) const { return HeadBones.Contains(Bone); }
 
 	/** An inactive zombie stands idle and hears nothing */
 	void SetActive(bool bNewActive);
@@ -268,7 +283,7 @@ protected:
 	void Say(const TCHAR* Kind, int32 Count, float Volume);
 	class UDecoyZombieAnim* GetAnim() const;
 
-	void Stagger();
+	void Stagger(const FVector& Push = FVector::ZeroVector);
 	void Die(const FVector& Impulse, FName Bone);
 
 	/** The living player, or null */

@@ -81,10 +81,10 @@ void ADecoyPlayerCharacter::GiveStartingWeapon()
 		return;
 	}
 
-	// in the second level the player still has what was carried out of the first
+	// in a later level the player still has what was carried out of the first
 	const ADecoyRound* Round = ADecoyRound::Get(this);
 	const UDecoyAssets* Assets = UDecoyAssets::Get(this);
-	if (Round && Round->IsDepot() && Assets && Assets->Loadout.bValid)
+	if (Round && Round->IsYard() && Assets && Assets->Loadout.bValid)
 	{
 		const FDecoyLoadout& Kept = Assets->Loadout;
 		for (const FDecoySavedGun& Saved : Kept.Guns)
@@ -95,7 +95,7 @@ void ADecoyPlayerCharacter::GiveStartingWeapon()
 				Gun->Restore(Saved.Loaded, Saved.Spare);
 			}
 		}
-		for (int32 i = 0; i < 4; ++i)
+		for (int32 i = 0; i < 5; ++i)
 		{
 			Pending[i] = Kept.Pending[i];
 		}
@@ -142,7 +142,7 @@ void ADecoyPlayerCharacter::AddAmmo(int32 Slot, int32 Rounds)
 	{
 		Gun->AddSpare(Rounds);
 	}
-	else if (Slot >= 1 && Slot <= 3)
+	else if (Slot >= 1 && Slot <= 4)
 	{
 		Pending[Slot] += Rounds;
 	}
@@ -165,7 +165,7 @@ FString ADecoyPlayerCharacter::TakeWeapon(const TSubclassOf<AShooterWeapon>& Wea
 	{
 		return FString();
 	}
-	const int32 Slot = FMath::Clamp(Gun->GetSlot(), 1, 3);
+	const int32 Slot = FMath::Clamp(Gun->GetSlot(), 1, 4);
 	Gun->AddSpare(Pending[Slot]);
 	Pending[Slot] = 0;
 	return FString::Printf(TEXT("%s   -   KEY %d"), *Gun->GetDisplayName().ToUpper(), Slot);
@@ -209,7 +209,7 @@ void ADecoyPlayerCharacter::SaveLoadout(FDecoyLoadout& Out) const
 			}
 		}
 	}
-	for (int32 i = 0; i < 4; ++i)
+	for (int32 i = 0; i < 5; ++i)
 	{
 		Out.Pending[i] = Pending[i];
 	}
@@ -432,6 +432,7 @@ void ADecoyPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &ADecoyPlayerCharacter::SelectPistol);
 	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ADecoyPlayerCharacter::SelectShotgun);
 	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ADecoyPlayerCharacter::SelectRifle);
+	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ADecoyPlayerCharacter::SelectHeavy);
 	PlayerInputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ADecoyPlayerCharacter::DoSwitchWeapon);
 	PlayerInputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ADecoyPlayerCharacter::DoSwitchWeapon);
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ADecoyPlayerCharacter::DoUse);

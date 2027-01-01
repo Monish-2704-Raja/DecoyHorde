@@ -135,28 +135,41 @@ void ADecoyGun::FireProjectile(const FVector& TargetLocation)
 	{
 		const FVector Direction = FMath::VRandCone(ViewRotation.Vector(), FMath::DegreesToRadians(SpreadHalfAngle + Bloom));
 
-		FHitResult Hit;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Direction * Range, ECC_Visibility, Params))
+		// a strong bullet goes on through the first body, a little weaker
+		FCollisionQueryParams Path = Params;
+		float Force = Damage;
+		for (int32 Body = 0; Body <= Pierce; ++Body)
 		{
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + Direction * Range, ECC_Visibility, Path))
+			{
+				break;
+			}
 			UE_LOG(LogDecoyHorde, Log, TEXT("Shot hit %s bone %s"), *GetNameSafe(Hit.GetActor()), *Hit.BoneName.ToString());
 
-			if (const ADecoyZombie* Zombie = Cast<ADecoyZombie>(Hit.GetActor()))
+			const ADecoyZombie* Zombie = Cast<ADecoyZombie>(Hit.GetActor());
+			if (ADecoyFx* Fx = ADecoyFx::Get(this))
 			{
-				bAnyZombie = true;
-				if (ADecoyFx* Fx = Zombie->IsDead() ? nullptr : ADecoyFx::Get(this))
+				if (!Zombie)
 				{
-					Fx->BloodHit(Hit.ImpactPoint, Direction, Hit.BoneName == FName("head"));
+					Fx->BulletImpact(Hit, Direction);
+				}
+				else if (!Zombie->IsDead())
+				{
+					Fx->BloodHit(Hit, Direction, Zombie->IsHead(Hit.BoneName), PelletsPerShot > 1 ? 0.4f : 1.0f, !bAnyZombie);
 				}
 			}
-			else if (ADecoyFx* Fx = ADecoyFx::Get(this))
-			{
-				Fx->BulletImpact(Hit, Direction);
-			}
-
+			bAnyZombie |= Zombie != nullptr;
 			if (Hit.GetActor())
 			{
-				UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Damage, Direction, Hit, PawnOwner->GetController(), this, UDamageType::StaticClass());
+				UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Force, Direction, Hit, PawnOwner->GetController(), this, UDamageType::StaticClass());
 			}
+			if (!Zombie)
+			{
+				break;
+			}
+			Path.AddIgnoredActor(Hit.GetActor());
+			Force *= 0.75f;
 		}
 	}
 

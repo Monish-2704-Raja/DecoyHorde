@@ -153,6 +153,7 @@ protected:
 
 	bool bRunning = false;
 	double NextNoise = 0.0;
+	double NoiseUntil = 0.0;
 	double NextPuff = 0.0;
 };
 

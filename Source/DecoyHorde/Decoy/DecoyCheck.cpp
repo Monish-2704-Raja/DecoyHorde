@@ -41,6 +41,8 @@ int32 DecoyCheck::Run(ACharacter* Body, bool bJump)
 	const FVector Origin = Body->GetActorLocation();
 	auto KeyOf = [&](int32 X, int32 Y, double Z) { return FIntVector(X, Y, static_cast<int32>(FMath::RoundToInt(Z / 40.0))); };
 	TMap<FIntVector, FVector> Seen;
+	TMap<FIntVector, FIntVector> From;
+	bool bTold = false;
 	TArray<FIntVector> Queue;
 	FHitResult Hit;
 	FVector Start = Origin;
@@ -76,6 +78,21 @@ int32 DecoyCheck::Run(ACharacter* Body, bool bJump)
 			}
 			if (!Sweep(Hit, Reached, Reached - FVector(0, 0, 900)))
 			{
+				if (!bTold)
+				{
+					// how it got out, newest first
+					bTold = true;
+					double Last = 1.0e9;
+					FIntVector Back = Key;
+					for (int32 i = 0; i < 400 && From.Contains(Back); ++i, Back = From[Back])
+					{
+						if (FMath::Abs(Seen[Back].Z - Last) > 12.0)
+						{
+							Last = Seen[Back].Z;
+							UE_LOG(LogDecoyHorde, Log, TEXT("CHECK climbs by way of %s"), *Seen[Back].ToCompactString());
+						}
+					}
+				}
 				Holes.FindOrAdd(FString::Printf(TEXT("%d,%d"), static_cast<int32>(FMath::RoundToInt(To.X / 200) * 200), static_cast<int32>(FMath::RoundToInt(To.Y / 200) * 200)))++;
 				continue;
 			}
@@ -89,6 +106,7 @@ int32 DecoyCheck::Run(ACharacter* Body, bool bJump)
 			{
 				Seen.Add(New, Stand);
 				Queue.Add(New);
+				From.Add(New, Key);
 			}
 		}
 	}

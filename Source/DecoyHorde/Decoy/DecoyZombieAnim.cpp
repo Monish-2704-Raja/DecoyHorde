@@ -3,6 +3,7 @@
 #include "DecoyZombieAnim.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
 
 namespace
@@ -113,13 +114,43 @@ bool FDecoyZombieAnimProxy::Evaluate(FPoseContext& Output)
 	Turn(Pose, FName("hand_l"), Side, FMath::Lerp(-16.0f, -38.0f, R));
 	Turn(Pose, FName("hand_r"), Side, FMath::Lerp(-24.0f, -30.0f, R));
 
-	if (Data.Action && Data.ActionWeight > 0.001f)
+	auto Play = [&](UAnimSequence* Clip, double Time, float Weight)
 	{
-		FPoseContext Action(Output);
-		Sample(Data.Action, Data.ActionTime, false, Action);
-		Turn(Action.Pose, FName("spine_02"), Side, -8.0f);
-		Turn(Action.Pose, FName("head"), Forward, 16.0f * Data.Tilt);
-		Blend(Output, Action, Data.ActionWeight);
+		if (!Clip || Weight <= 0.001f)
+		{
+			return;
+		}
+		FPoseContext Layer(Output);
+		if (Clip->IsValidAdditive())
+		{
+			// the hit clips hold only the difference to a pose, so they go on top of what it is doing
+			Layer.ResetToAdditiveIdentity();
+			Sample(Clip, Time, false, Layer);
+			FAnimationPoseData Base(Output);
+			const FAnimationPoseData Extra(Layer);
+			FAnimationRuntime::AccumulateAdditivePose(Base, Extra, FMath::Min(Weight, 1.0f), Clip->GetAdditiveAnimType());
+			Output.Pose.NormalizeRotations();
+			return;
+		}
+		Sample(Clip, Time, false, Layer);
+		Turn(Layer.Pose, FName("spine_02"), Side, -8.0f);
+		Turn(Layer.Pose, FName("head"), Forward, 16.0f * Data.Tilt);
+		Blend(Output, Layer, Weight);
+	};
+	Play(Data.Last, Data.LastTime, Data.LastWeight);
+	Play(Data.Action, Data.ActionTime, Data.ActionWeight);
+
+	// the push of a bullet runs up the spine and whips the head
+	const float Push = Data.Flinch.Size();
+	if (Push > 0.1f)
+	{
+		const FVector Axis = Data.Flinch / Push;
+		Turn(Pose, FName("spine_01"), Axis, Push * 0.25f);
+		Turn(Pose, FName("spine_03"), Axis, Push * 0.5f);
+		Turn(Pose, FName("neck_01"), Axis, Push * 0.3f);
+		Turn(Pose, FName("head"), Axis, Push * 0.45f);
+		Turn(Pose, FName("upperarm_l"), Axis, -Push * 0.35f);
+		Turn(Pose, FName("upperarm_r"), Axis, -Push * 0.35f);
 	}
 
 	// the capsule moves the zombie, so the clip must not
@@ -176,11 +207,32 @@ void UDecoyZombieAnim::PlayAction(UAnimSequence* Sequence, float Rate, bool bHol
 	{
 		return;
 	}
+	if (Pose.Action && Pose.ActionWeight > 0.05f)
+	{
+		LastAnim = ActionAnim;
+		Pose.Last = ActionAnim;
+		Pose.LastTime = Pose.ActionTime;
+		Pose.LastWeight = Pose.ActionWeight;
+	}
+	BlendIn = bHold ? 0.16f : 0.12f;
+	Pose.ActionWeight = 0.0f;
 	ActionAnim = Sequence;
 	Pose.Action = Sequence;
 	Pose.ActionTime = 0.0;
 	ActionRate = Rate;
 	bHoldAction = bHold;
+}
+
+void UDecoyZombieAnim::Hit(const FVector& Push, float Side)
+{
+	const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+	if (!Mesh)
+	{
+		return;
+	}
+	const FVector Local = Mesh->GetComponentTransform().InverseTransformVectorNoScale(Push);
+	FlinchSpeed += (FVector(0.0, 0.0, 1.0) ^ Local) * 520.0 + FVector(0.0, 0.0, Side * 260.0f * Push.Size());
+	FlinchSpeed = FlinchSpeed.GetClampedToMaxSize(900.0);
 }
 
 void UDecoyZombieAnim::NativeUpdateAnimation(float DeltaSeconds)
@@ -213,11 +265,30 @@ void UDecoyZombieAnim::NativeUpdateAnimation(float DeltaSeconds)
 	}
 	Pose.Twitch = FMath::FInterpTo(Pose.Twitch, TwitchTarget, DeltaSeconds, 18.0f);
 
+	// a damped spring, in small steps so that a slow frame does not blow it up
+	for (float Left = FMath::Min(DeltaSeconds, 0.1f); Left > 0.0f; Left -= 0.01f)
+	{
+		const float Step = FMath::Min(Left, 0.01f);
+		FlinchSpeed += (Pose.Flinch * -190.0 - FlinchSpeed * 15.0) * Step;
+		Pose.Flinch += FlinchSpeed * Step;
+	}
+
+	if (Pose.Last)
+	{
+		Pose.LastTime += DeltaSeconds * 0.6;
+		Pose.LastWeight -= DeltaSeconds / 0.2f;
+		if (Pose.LastWeight <= 0.0f)
+		{
+			Pose.Last = nullptr;
+			Pose.LastWeight = 0.0f;
+		}
+	}
+
 	if (Pose.Action)
 	{
 		Pose.ActionTime += DeltaSeconds * ActionRate;
 		const double Left = (ActionAnim->GetPlayLength() - Pose.ActionTime) / FMath::Max(ActionRate, 0.01f);
-		const float In = FMath::Clamp(Pose.ActionTime / ActionRate / 0.1, 0.0, 1.0);
+		const float In = FMath::SmoothStep(0.0f, 1.0f, static_cast<float>(FMath::Clamp(Pose.ActionTime / ActionRate / BlendIn, 0.0, 1.0)));
 		const float Out = bHoldAction ? 1.0f : FMath::Clamp(Left / 0.25, 0.0, 1.0);
 		Pose.ActionWeight = In * Out;
 		if (Left <= 0.0 && !bHoldAction)

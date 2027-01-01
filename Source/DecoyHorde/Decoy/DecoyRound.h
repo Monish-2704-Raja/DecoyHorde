@@ -26,7 +26,8 @@ enum class EDecoyPhase : uint8
 
 /**
  *  Runs one level: title, four stages, timer, win and lose.
- *  The street (L_Street) leads to the freight yard (L_Depot). Guns, ammunition and health go along.
+ *  The street (L_Street) leads to the freight yard (L_Depot), and that to the quarantine camp (L_Camp).
+ *  Each is harder than the one before, and each has a new gun. Guns, ammunition and health go along.
  *  Spawns zombies at actors tagged Z1, Z2 and Z3 (by stage), and reinforcements at Z4.
  *  Zones are actors tagged StageStreet, StageGate, DecoyZone and Exit; the actor's X, or its box, is what counts.
  */
@@ -39,6 +40,7 @@ public:
 
 	ADecoyRound();
 
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Menu confirm: title, then how to play, then the round; on an end screen it retries */
@@ -67,8 +69,15 @@ public:
 	int32 GetShots() const { return Shots; }
 	float GetRoundTime() const { return TimeBefore + RoundLength - TimeLeft; }
 
-	/** The second level */
-	bool IsDepot() const;
+	/** 1 the street, 2 the freight yard, 3 the quarantine camp */
+	int32 GetLevel() const { return Level; }
+
+	/** A level with generators and a steel gate: 2 or 3 */
+	bool IsYard() const { return Level >= 2; }
+
+	int32 GetGeneratorsOn() const { return GeneratorsOn; }
+	int32 GetGeneratorCount() const { return GeneratorCount; }
+	static const TCHAR* LevelName(int32 InLevel);
 
 	/** 0 to 1 while the yard gate goes up */
 	float GetGateProgress() const;
@@ -128,6 +137,17 @@ protected:
 	/** Seconds the yard gate needs */
 	UPROPERTY(EditAnywhere, Category="Round", meta = (Units = "s"))
 	float GateTime = 25.0f;
+
+	int32 Level = 1;
+	int32 GeneratorCount = 1;
+	int32 GeneratorsOn = 0;
+	float ReinforceScale = 1.0f;
+
+	/** Markers never move or go away, so each is looked up once */
+	mutable TMap<FName, TWeakObjectPtr<AActor>> Markers;
+
+	/** Bodies on the ground, oldest first */
+	TArray<TWeakObjectPtr<ADecoyZombie>> Corpses;
 
 	UPROPERTY()
 	TObjectPtr<class ULightComponent> Moon;
