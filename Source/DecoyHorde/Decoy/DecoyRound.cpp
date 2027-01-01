@@ -1,6 +1,7 @@
 // Decoy: Horde Protocol
 
 #include "DecoyRound.h"
+#include "DecoyProps.h"
 #include "DecoyAssets.h"
 #include "DecoyHorde.h"
 #include "DecoyHUD.h"
@@ -474,7 +475,7 @@ FText ADecoyRound::GetObjective() const
 	switch (Stage)
 	{
 	case 1:  return LOCTEXT("Obj1", "Get out of the building");
-	case 2:  return LOCTEXT("Obj2", "Move up the street. Find the shotgun in the shop");
+	case 2:  return TActorIterator<ADecoyPickup>(GetWorld()) ? LOCTEXT("Obj2", "Move up the street. Find the shotgun in the shop") : LOCTEXT("Obj2b", "Move on up the street to the gate");
 	case 3:  return LOCTEXT("Obj3", "The horde blocks the gate. Draw them away");
 	default: return LOCTEXT("Obj4", "They took the bait. Reach the gate");
 	}

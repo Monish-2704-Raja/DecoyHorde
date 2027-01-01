@@ -52,7 +52,7 @@ WARM=(1,.56,.24); COLD=(.45,.75,1);
 light(SP,(SX0+440,-900,290),34,WARM,900,0,-90,True,80,1.5,name="ShopLamp"); light(SP,(SX0+400,-760,300),230,WARM,1500,90,-38,True,48,3.0,name="ShopSpill"); light(SP,(SX0+430,-1060,300),120,(1,.8,.55),500,0,-90,False,40,1,name="CounterLight")
 sm("SM_Bulb",(SX0+440,-900,296),folder="Lamps",collide=False); sm("SM_Bulb",(SX0+430,-1060,310),folder="Lamps",collide=False)
 # faint moonlit fill so that the alleys read
-for q in ((3200,900,420),(3200,1500,420),(3900,2000,440),(4700,2000,440),(5000,1500,420),(5000,900,420)): light(PL,q,7,(.42,.58,1),1100,vol=1.2,name="AlleyFill")
+for q in ((3200,900,420),(3200,1500,420),(3900,2000,440),(4700,2000,440),(5000,1500,420),(5000,900,420)): light(PL,q,12,(.42,.58,1),1100,vol=1.2,name="AlleyFill")
 light(PL,(-340,0,225),2.2,(1,.7,.4),330,vol=.5,name="HallGlow"); light(SP,(-340,0,262),26,(1,.7,.4),800,0,-90,True,80,1.2,name="HallLamp"); light(SP,(-180,0,255),70,(1,.68,.38),1400,0,-22,True,40,3.0,name="DoorSpill"); sm("SM_Bulb",(-340,0,284),folder="Lamps",collide=False)
 # red hotel, green pharmacy, blue laundry signs
 light(PL,(760,520,300),10,(1,.08,.05),700,vol=2.5,name="HotelGlow"); light(PL,(2480,520,300),9,(.15,1,.5),700,vol=2.2,name="PharmacyGlow"); light(PL,(1250,-520,290),9,(.3,.6,1),700,vol=2,name="LaundryGlow")
@@ -79,7 +79,7 @@ def ps(**k):
         try: S_.set_editor_property("override_"+a,True); S_.set_editor_property(a,v)
         except Exception as x: p("pp",a,str(x)[:150])
 X4=unreal.Vector4
-ps(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL,auto_exposure_apply_physical_camera_exposure=False,auto_exposure_bias=float(os.environ.get("EXPO","0.6")),bloom_intensity=.55,bloom_threshold=1.0,vignette_intensity=.5,film_grain_intensity=.28,motion_blur_amount=.25,motion_blur_max=2.0,scene_fringe_intensity=.25,
+ps(auto_exposure_method=unreal.AutoExposureMethod.AEM_MANUAL,auto_exposure_apply_physical_camera_exposure=False,auto_exposure_bias=float(os.environ.get("EXPO","0.6")),bloom_intensity=.55,bloom_threshold=1.0,vignette_intensity=.5,film_grain_intensity=.28,motion_blur_amount=.12,motion_blur_max=2.0,scene_fringe_intensity=.25,
  color_saturation=X4(1,1,1,.9),color_contrast=X4(1,1,1,1.08),color_gain_shadows=X4(.86,.98,1.14,1),color_gain_highlights=X4(1.08,1.0,.9,1),color_gamma_shadows=X4(.96,1,1.05,1),
  ambient_occlusion_intensity=.7,ambient_occlusion_radius=90.0,lumen_scene_lighting_quality=.75,lumen_final_gather_quality=.5,lumen_reflection_quality=.75,lens_flare_intensity=.25)
 pp.set_editor_property("settings",S_)
