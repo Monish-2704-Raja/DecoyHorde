@@ -84,23 +84,52 @@ void ADecoyPlayerCharacter::GiveStartingWeapon()
 	// in a later level the player still has what was carried out of the first
 	const ADecoyRound* Round = ADecoyRound::Get(this);
 	const UDecoyAssets* Assets = UDecoyAssets::Get(this);
-	if (Round && Round->IsYard() && Assets && Assets->Loadout.bValid)
+	if (Round && Round->IsYard())
 	{
-		const FDecoyLoadout& Kept = Assets->Loadout;
-		for (const FDecoySavedGun& Saved : Kept.Guns)
+		if (Assets && Assets->Loadout.bValid)
 		{
-			AddWeaponClass(Saved.Class);
-			if (ADecoyGun* Gun = Cast<ADecoyGun>(FindWeaponOfType(Saved.Class)))
+			const FDecoyLoadout& Kept = Assets->Loadout;
+			for (const FDecoySavedGun& Saved : Kept.Guns)
 			{
-				Gun->Restore(Saved.Loaded, Saved.Spare);
+				AddWeaponClass(Saved.Class);
+				if (ADecoyGun* Gun = Cast<ADecoyGun>(FindWeaponOfType(Saved.Class)))
+				{
+					// a fresh magazine and two more, whatever the last round cost
+					Gun->Restore(Gun->GetMagazineSize(), FMath::Max(Saved.Spare, Gun->GetMagazineSize() * 2));
+				}
+			}
+			for (int32 i = 0; i < 5; ++i)
+			{
+				Pending[i] = Kept.Pending[i];
 			}
 		}
-		for (int32 i = 0; i < 5; ++i)
+		else if (StartingWeaponClass)
 		{
-			Pending[i] = Kept.Pending[i];
+			AddWeaponClass(StartingWeaponClass);
 		}
-		CurrentHP = FMath::Clamp(Kept.Health, 60.0f, 100.0f);
-		SelectSlot(Kept.Current);
+
+		// every round hands over its gun, and any that was missed on the way
+		const TCHAR* Given[] = { TEXT("Shotgun"), TEXT("Rifle"), TEXT("Storm") };
+		const int32 Level = FMath::Clamp(Round->GetLevel(), 1, 3);
+		for (int32 i = 0; i < Level; ++i)
+		{
+			UClass* Class = LoadClass<AShooterWeapon>(nullptr, *FString::Printf(TEXT("/Game/Decoy/Blueprints/BP_Decoy%s.BP_Decoy%s_C"), Given[i], Given[i]));
+			if (!Class)
+			{
+				UE_LOG(LogDecoyHorde, Error, TEXT("Missing asset: BP_Decoy%s"), Given[i]);
+			}
+			else if (!FindWeaponOfType(Class))
+			{
+				const FString Text = TakeWeapon(Class);
+				UE_LOG(LogDecoyHorde, Log, TEXT("ROUND given %s"), *Text);
+				if (i == Level - 1)
+				{
+					Tell(Text);
+				}
+			}
+		}
+		CurrentHP = 100.0f;
+		SelectSlot(Level + 1);
 		return;
 	}
 	if (StartingWeaponClass)

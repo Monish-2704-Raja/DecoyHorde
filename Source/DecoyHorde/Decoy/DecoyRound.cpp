@@ -710,7 +710,7 @@ FText ADecoyRound::GetHint() const
 	{
 		switch (Stage)
 		{
-		case 1:  return LOCTEXT("CampHint1", "Take the machine gun from the crate, key 4. It shoots through them. They are faster and stronger here.");
+		case 1:  return LOCTEXT("CampHint1", "You have the Storm machine gun, key 4. It shoots through them. They are faster and stronger here.");
 		case 2:  return GeneratorsOn > 0 ? LOCTEXT("CampHint2b", "The whole camp is awake now. Keep moving.") : LOCTEXT("CampHint2", "The big ones take a lot of bullets. Aim for the head.");
 		case 3:  return LOCTEXT("CampHint3", "Keep moving around the tents. Shoot the red barrels when they are close.");
 		default: return LOCTEXT("CampHint4", "Do not stop to fight.");
@@ -720,7 +720,7 @@ FText ADecoyRound::GetHint() const
 	{
 		switch (Stage)
 		{
-		case 1:  return LOCTEXT("YardHint1", "Take the rifle beside the entrance, key 3. Red barrels explode when you shoot them.");
+		case 1:  return LOCTEXT("YardHint1", "You have the automatic rifle, key 3. More rounds beside the entrance. Red barrels explode when you shoot them.");
 		case 2:  return LOCTEXT("YardHint2", "The generator is loud. Look for ammunition and a way out before you press E.");
 		case 3:  return LOCTEXT("YardHint3", "They all hear it. Keep moving between the containers.");
 		default: return LOCTEXT("YardHint4", "Do not stop to fight.");
