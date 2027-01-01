@@ -132,19 +132,37 @@ def build(idx,L):
         P.append((x,y,z))
         # masks: red = blood, green = dark decay, blue = pale to bruised
         lm=math.sqrt((ax/2.6)**2+((v[2]-teeth[2])/1.9)**2)+max(0,(teeth[1]-1-v[1]))*.35
-        bl=ss(1.9,.7,lm)*L["mouth"]+ss(.0,.55,vn(x*.35,y*.35,z*.35,s+9)-.35)*L["blood"]
+        bl=ss(1.9,.9,lm+.9*vn(x*1.3,y,z*1.3,s+12))*.8*L["mouth"]+ss(.0,.55,vn(x*.35,y*.35,z*.35,s+9)-.35)*L["blood"]
         if v[2]<teeth[2] and ax<4.5 and v[1]>2: bl=max(bl,ss(-.2,.7,vn(x*1.1,0,z*.12,s+2)+.25)*L["mouth"]*.9)
         de=math.sqrt((ax-ey)**2+(v[2]-eyeL[2])**2); dk=math.exp(-(de/1.9)**2)*.85*(1 if v[1]>eyeL[1]-3.5 else 0)
         wx,wy,wz=L["wound"]; dw=math.sqrt((v[0]-wx)**2+(v[1]-wy)**2+(v[2]-(eyeL[2]+wz))**2); wd=ss(3.0,1.1,dw+vn(x,y,z,s)*.7)
         if wd>0 and i not in eyeset|teethset: c=norm((v[0],v[1],0)); q=P[-1]; P[-1]=(q[0]-c[0]*wd*.7,q[1]-c[1]*wd*.7,q[2])
-        bl=max(bl,ss(4.6,1.5,dw)); dk=max(dk,wd*.5); VC.append((min(1,bl),min(1,dk+ss(.35,.9,vn(x*.25,y*.25,z*.25,s+5))*.35),.5+.5*vn(x*.2,y*.2,z*.2,s+7)))
+        bl=max(bl,ss(4.6,1.5,dw)); dk=max(dk,wd*.5,.95*ss(-.5,1.5,z-(eyeL[2]+4.6-ss(4,-6,y-1)*8.5)) if L['hair']!='cap' else 0); VC.append((min(1,bl),min(1,dk+ss(.35,.9,vn(x*.25,y*.25,z*.25,s+5))*.35),.5+.5*vn(x*.2,y*.2,z*.2,s+7)))
     sv=dict(face); sv["P"]=P; FP,FW=fit(sv,1,L["headk"])
-    N=normals(FP,face["T"]); MAPS=[("head","M_ZSkin"),("teeth","M_ZTeeth"),("eyeleft","M_ZEye"),("eyeright","M_ZEye"),("cartilage","M_ZTeeth")]
+    nk0=lambda v:MJ["neck_01"][2]+L["collar"]-6*ss(-1,7,v[1]); N=normals(FP,face["T"]); FP=[add(v,mulS(n,-.5*ss(1,-1.5,v[2]-nk0(v)))) if v[2]<nk0(v)+1 else v for v,n in zip(FP,N)]
+    MAPS=[("head","M_ZSkin"),("teeth","M_ZTeeth"),("eyeleft","M_ZEye"),("eyeright","M_ZEye"),("cartilage","M_ZTeeth")]
     for key,mat in MAPS:
-        g=[(t,u) for t,u,m in zip(face["T"],face["UV"],face["M"]) if m in ms(key) and not (key=="head" and "lod" in sl[m].lower())]
+        g=[(t,u) for t,u,m in zip(face["T"],face["UV"],face["M"]) if m in ms(key) and not (key=="head" and "lod" in sl[m].lower()) and not (key=="head" and max(FP[i][2]-nk0(FP[i]) for i in t)<-2.5)]
         if g: out.add(mat+(f"_{idx}" if mat=="M_ZSkin" else ""),FP,N,[a for a,_ in g],[b for _,b in g],FW,VC)
+    zq=MJ["neck_01"][2]
     # ---- body and clothes
-    BP,BWt=fit(body,L["girth"],1); T=body["T"]; A=adj(len(BP),T); BN=normals(BP,T); J=MJ
+    BP,BWt=fit(body,L["girth"],1); nb=len(BP); BT=body["T"]; J=MJ; zc=J["neck_01"][2]
+    def rimof(tr):
+        e={}
+        for t in tr:
+            for a_,b_ in ((t[0],t[1]),(t[1],t[2]),(t[2],t[0])): k=(min(a_,b_),max(a_,b_)); e[k]=e.get(k,0)+1
+        return {i for k,c in e.items() if c==1 for i in k}
+    ht=[(t,u) for t,u,m in zip(face["T"],face["UV"],face["M"]) if m in ms("head")]
+    bib=[(t,u) for t,u in ht if max(FP[i][2] for i in t)<zc+6]; br=[i for i in rimof(BT) if BP[i][2]>zc-45 and abs(BP[i][0])<32]
+    hr=[i for i in rimof([t for t,_ in ht]) if FP[i][2]<zc-1]; remap={}; far=0
+    for i in hr:
+        j=min(br,key=lambda q:sum((BP[q][k]-FP[i][k])**2 for k in range(3))); d_=math.sqrt(sum((BP[j][k]-FP[i][k])**2 for k in range(3))); far=max(far,d_)
+        if d_<5: remap[i]=j
+    BP=list(BP); BWt=list(BWt)
+    for i in sorted({i for t,_ in bib for i in t}):
+        if i not in remap: remap[i]=len(BP); BP.append(FP[i]); BWt.append(FW[i])
+    bt2=[(tuple(remap[i] for i in t),u) for t,u in bib]; bt2=[(t,u) for t,u in bt2 if len(set(t))==3]
+    T=list(BT)+[t for t,_ in bt2]; BUV=list(body["UV"])+[u for _,u in bt2]; A=adj(len(BP),T); BN=normals(BP,T); p("bib",len(bt2),"rim",len(hr),len(br),"gap",round(far,2))
     grp=lambda w,*k:sum(a for b,a in w.items() if b.startswith(k))
     armx=[0]*len(BP)
     def along(v,a,b): d=sub(b,a); return sum((v[i]-a[i])*d[i] for i in range(3))/sum(x*x for x in d)
@@ -154,12 +172,12 @@ def build(idx,L):
         ta=along(v,J["upperarm_"+sd],J["lowerarm_"+sd]) if arm>.05 else 0; tb=along(v,J["lowerarm_"+sd],J["hand_"+sd]) if arm>.05 else -1
         s_arm=0 if arm<=.05 else (max(0,min(1,ta)) if tb<0 else 1+tb)      # 0 shoulder, 1 elbow, 2 wrist
         reg.append((v[2],arm,s_arm,leg))
-    zc=J["neck_01"][2]
-    top=[a>.05 and sa<L["sleeve"]+.07*vn(v[0]*.3,v[1]*.3,v[2]*.3,s) or a<=.05 and z>J["pelvis"][2]-L["hem"]+3*vn(v[0]*.15,v[1]*.15,0,s+1) and z<zc+L["collar"] for (z,a,sa,l),v in zip(reg,BP)]
+    neck=lambda v:zc+L["collar"]-6*ss(-1,7,v[1])+.5*vn(v[0]*.5,0,0,s)
+    top=[a>.05 and sa<L["sleeve"]+.07*vn(v[0]*.3,v[1]*.3,v[2]*.3,s) or a<=.05 and z>J["pelvis"][2]-L["hem"]+3*vn(v[0]*.15,v[1]*.15,0,s+1) and z<neck(v) for (z,a,sa,l),v in zip(reg,BP)]
     bot=[a<.3 and z<J["pelvis"][2]+9 and z>L["cuff"]+2.2*vn(v[0]*.4,v[1]*.4,0,s+3) for (z,a,sa,l),v in zip(reg,BP)]
     shoe=[a<.3 and z<12.5 for (z,a,sa,l),v in zip(reg,BP)]
     def shell(mask,off,sm,wr,mat,tear,thick=True,pull=None):
-        q=[(t,u) for t,u in zip(T,body["UV"]) if mask[t[0]] and mask[t[1]] and mask[t[2]]]; use={i for t,_ in q for i in t}
+        q=[(t,u) for t,u in zip(T,BUV) if mask[t[0]] and mask[t[1]] and mask[t[2]]]; use={i for t,_ in q for i in t}
         S_=smooth(BP,A,sm); N1=normals(S_,T); R=list(S_)
         for i in use:
             v=S_[i]; z,a,sa,l=reg[i]; o=off+wr*(.55*vn(v[0]*.16,v[1]*.16,v[2]*.34,s)+.3*vn(v[0]*.1+v[2]*.55,v[1]*.3,v[2]*.25,s+2))*(1+1.2*math.exp(-((sa-1)/.25)**2)*(a>.05)+1.1*math.exp(-((z-48)/9)**2)*(l>.5))
@@ -171,9 +189,11 @@ def build(idx,L):
             for a_,b_ in ((t[0],t[1]),(t[1],t[2]),(t[2],t[0])): edge[(min(a_,b_),max(a_,b_))]=edge.get((min(a_,b_),max(a_,b_)),0)+1
         rim={i for e,c in edge.items() if c==1 for i in e}; near=set(rim)
         for _ in range(3): near|={j for i in near for j in A[i] if j in use}
+        
+        for i in rim: R[i]=add(R[i],mulS(N1[i],.35))
         N2=normals(R,[t for t,_ in q]); C=[(0,0,0)]*len(BP)
         for i in use:
-            v=BP[i]; z=v[2]; bl=ss(.0,.6,vn(v[0]*.07,v[1]*.07,z*.055,s+6)-.28+L["blood"]*.35)+(ss(zc-46,zc-4,z)*ss(13,4,abs(v[0]))*(v[1]>0)*ss(-.5,.6,vn(v[0]*.35,0,z*.05,s+1)+.3)*L["mouth"] if mat!="bot" else 0)
+            v=BP[i]; z=v[2]; bl=ss(.0,.6,vn(v[0]*.07,v[1]*.07,z*.055,s+6)-.28+L["blood"]*.22)*.9+(ss(zc-46,zc-4,z)*ss(13,4,abs(v[0]))*(v[1]>0)*ss(-.5,.6,vn(v[0]*.35,0,z*.05,s+1)+.3)*L["mouth"] if mat!="bot" else 0)
             dirt=.25+.75*ss(45,5,z)+.35*vn(v[0]*.09,v[1]*.09,z*.09,s+8); tr=max(0,ss(.30,.75,vn(v[0]*.11,v[1]*.11,z*.10,s+11))*tear)
             C[i]=(max(0,min(1,bl)),max(0,min(1,dirt)),min(1,tr+(.55 if i in rim else .22 if i in near else 0)*min(1,tear*1.6)))
         out.add(L[mat],R,N2,[t for t,_ in q],[u for _,u in q],BWt,C); return use
@@ -184,7 +204,7 @@ def build(idx,L):
     for (z,a,sa,l),v,w in zip(reg,BP,BWt):
         h=grp(w,"hand","index","middle","ring","pinky","thumb"); bl=ss(.05,.6,vn(v[0]*.2,v[1]*.2,z*.2,s+3)-.2+L["blood"]*.3)+h*ss(-.5,.5,vn(v[0]*.5,v[1]*.5,z*.5,s))*.8
         SC_.append((min(1,bl),min(1,.2+h*.45+ss(.2,.9,vn(v[0]*.1,v[1]*.1,z*.1,s+5))*.5),.5+.5*vn(v[0]*.08,v[1]*.08,z*.08,s+7)))
-    out.add(f"M_ZSkin_{idx}",SP,normals(SP,T),T,body["UV"],BWt,SC_)
+    sn=normals(SP,T); keep=[(t,u) for t,u in zip(BT,body["UV"]) if not all(cov[i] for i in t)]; out.add(f"M_ZSkin_{idx}",SP,sn,[t for t,_ in keep],[u for _,u in keep],BWt,SC_)
     leg=lambda z,a,sa,l:1.1*ss(70,18,z)+.5*ss(100,80,z)
     shell(bot,1.1,14,1.0,"bot",L["tear"],pull=leg)
     jk=lambda z,a,sa,l:(1.0 if a<=.05 else .5)*ss(zc+2,zc-40,z)*1.5*L["loose"]+.3
@@ -197,7 +217,7 @@ def build(idx,L):
     hl=lambda v:fit_eye+5.2-ss(4,-6,v[1]-cy)*9.5-ss(3,7,abs(v[0]))*ss(6,0,v[1]-cy)*2
     if L["hair"]=="cap":
         mk=[v[2]>fit_eye+3.0-ss(5,-5,v[1]-cy)*4 for v in FP]; q=[(t,u) for t,u,m in zip(face["T"],face["UV"],face["M"]) if m in ms("head") and all(mk[i] for i in t)]
-        AF=adj(len(FP),face["T"]); S_=smooth(FP,AF,10); N1=normals(S_,face["T"]); R=[add(v,mulS(n,max(.95,sum((FP[i][k]-v[k])*n[k] for k in range(3))+.6)+.18*math.sin(math.atan2(v[0],v[1]-cy)*46))) for i,(v,n) in enumerate(zip(S_,N1))]
+        AF=adj(len(FP),face["T"]); S_=smooth(FP,AF,10); N1=normals(S_,face["T"]); R=[add(v,mulS(n,max(.95,sum((FP[i][k]-v[k])*n[k] for k in range(3))+.6)+.13*math.sin(math.atan2(v[0],v[1]-cy)*60)+.55*ss(3.4,2.6,FP[i][2]-(fit_eye+3.0-ss(5,-5,FP[i][1]-cy)*4)))) for i,(v,n) in enumerate(zip(S_,N1))]
         out.add("M_ZCap",R,normals(R,[t for t,_ in q]),[t for t,_ in q],[u for _,u in q],FW,[(.1,.5,0)]*len(FP))
     else:
         # the skull as an ellipsoid; strands flow over it and then hang
@@ -208,9 +228,9 @@ def build(idx,L):
             l=math.sqrt(sum(x*x for x in e)) or 1; return tuple(ec[k]+e[k]/l*(er[k]+h) for k in range(3)),norm(tuple(e[k]/er[k] for k in range(3)))
         cand=[i for i in scalp if FP[i][2]>hl(FP[i])]; rn.shuffle(cand); HP=[];HN=[];HT=[];HU=[];HW=[];HC=[]; crown=(0,ec[1]-3,tz); num=L["strands"]
         for c_ in range(num):
-            v=FP[cand[c_%len(cand)]]; v=(v[0]+rn.uniform(-.4,.4),v[1]+rn.uniform(-.4,.4),v[2]); ln=L["hairlen"]*rn.uniform(.65,1.2); wd=rn.uniform(.5,1.15); h=rn.uniform(.1,.75); pos,nn=onskull(v,h); k0=len(HP); st=8; cl=rn.random(); bend=rn.uniform(-.35,.35)
+            v=FP[cand[c_%len(cand)]]; v=(v[0]+rn.uniform(-.4,.4),v[1]+rn.uniform(-.4,.4),v[2]); part=ss(-1,4,v[1]-ec[1])*(1 if L['hairlen']>12 else .35); part*=1 if c_%9 else .3; ln=L["hairlen"]*rn.uniform(.65,1.2); wd=rn.uniform(.5,1.15); h=rn.uniform(.1,.75); pos,nn=onskull(v,h); k0=len(HP); st=8; cl=rn.random(); bend=rn.uniform(-.35,.35)
             for j in range(st+1):
-                w_=wd*(1-j/st*.55); g=(0,0,-1); flow=norm((pos[0]-crown[0]+.01,pos[1]-crown[1],0)); d=add(mulS(g,1.0),mulS(flow,max(0,nn[2])*1.4)); dn=sum(d[k]*nn[k] for k in range(3)); d=norm(sub(d,mulS(nn,dn))); side=norm(cross(d,nn)); d=norm(add(d,mulS(side,bend*math.sin(j*.9+cl*6))))
+                w_=wd*(1-j/st*.55); g=(0,0,-1); flow=norm((pos[0]-crown[0]+.01,pos[1]-crown[1],0)); d=add(mulS(g,1.0),mulS(flow,max(0,nn[2])*1.4)); sx=1 if (v[0]+.8)>0 else -1; d=add(d,(sx*part*(2.6 if abs(pos[0])<5.6 else .2)*(1 if pos[1]>ec[1] else 0),-.5*part,0)); dn=sum(d[k]*nn[k] for k in range(3)); d=norm(sub(d,mulS(nn,dn))); side=norm(cross(d,nn)); d=norm(add(d,mulS(side,bend*math.sin(j*.9+cl*6))))
                 for sg in (-1,1): HP.append(add(pos,mulS(side,sg*w_*.5))); HN.append(norm(add(nn,mulS(side,sg*.45)))); HW.append({"head":1.0} if pos[2]>hz-4 else {"head":.45,"neck_02":.3,"spine_05":.25}); HC.append((cl*.3,.5,0))
                 q_=add(pos,mulS(d,ln/st)); pos,nn=onskull(q_,h+.25*j/st)
                 if pos[2]<fit_eye-9: pos=(pos[0]*1.06,pos[1]+(pos[1]-ec[1])*.05,pos[2])
@@ -240,7 +260,7 @@ def build(idx,L):
     sk.set_editor_property("physics_asset",mm.get_editor_property("physics_asset")); p(path,[str(x.material_slot_name)+":"+(x.material_interface.get_name() if x.material_interface else "-") for x in sk.materials],sk.get_bounds().box_extent)
     E.save_loaded_asset(sk,False); p("look",idx,time.time()-t0)
 R_=R
-BASE=dict(jaw=10,jawx=0,gaunt=1,headk=1,girth=1,mouth=1,blood=.35,wound=(5.5,7,-1),sleeve=1.9,hem=9,collar=-1,cuff=10,loose=1,tear=.6,hair="h",hairlen=7,strands=420,shoe="M_ZShoe")
+BASE=dict(jaw=10,jawx=0,gaunt=1,headk=1,girth=1,mouth=1,blood=.35,wound=(5.5,7,-1),sleeve=1.9,hem=9,collar=3.2,cuff=10,loose=1,tear=.6,hair="h",hairlen=7,strands=420,shoe="M_ZShoe")
 LOOKS={1:dict(BASE,top="M_ZShirtGrey",jacket="M_ZJacketOlive",open=True,bot="M_ZJeans",hair="h",hairlen=7,strands=650,jaw=9,wound=(-4.6,8.5,-3.5)),
  2:dict(BASE,top="M_ZShirtWhite",bot="M_ZTrousers",hairlen=24,strands=1300,jaw=14,jawx=.5,blood=.7,wound=(4.2,8,4.5),sleeve=1.35,girth=.95,tear=.8),
  3:dict(BASE,top="M_ZShirtRed",bot="M_ZTrousers",hairlen=6,strands=1300,gaunt=.7,headk=1.03,girth=1.09,jaw=6,wound=(6,3,-2),sleeve=.75,blood=.45,hem=6),

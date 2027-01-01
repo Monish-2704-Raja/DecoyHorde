@@ -98,6 +98,7 @@ ADecoyRain::ADecoyRain()
 	};
 	Cards = Make(TEXT("Cards"));
 	Splashes = Make(TEXT("Splashes"));
+	Drips = Make(TEXT("Drips"));
 }
 
 void ADecoyRain::BeginPlay()
@@ -110,9 +111,29 @@ void ADecoyRain::BeginPlay()
 	Cards->SetMaterial(0, UDecoyAssets::Material(this, TEXT("M_Rain")));
 	Splashes->SetMaterial(0, UDecoyAssets::Material(this, TEXT("M_RainSplash")));
 
+	Drips->SetStaticMesh(Plane);
+	Drips->SetMaterial(0, UDecoyAssets::Material(this, TEXT("M_RainDrip")));
+
 	FRandomStream Random(41);
 	for (const FBox& Area : Areas)
 	{
+		// drips along the long edges, just in front of the walls
+		const bool bAlongX = Area.GetSize().X > Area.GetSize().Y;
+		const double From = bAlongX ? Area.Min.X : Area.Min.Y;
+		const double To = bAlongX ? Area.Max.X : Area.Max.Y;
+		for (double Along = From; Along < To; Along += Random.FRandRange(70.0f, 260.0f))
+		{
+			const bool bFar = Random.FRand() < 0.5f;
+			const double Across = (bAlongX ? (bFar ? Area.Max.Y : Area.Min.Y) : (bFar ? Area.Max.X : Area.Min.X)) + (bFar ? -1.0 : 1.0) * Random.FRandRange(0.0f, 18.0f);
+			const FVector At(bAlongX ? Along : Across, bAlongX ? Across : Along, Area.Min.Z + 175.0);
+			for (const float Yaw : { 0.0f, 90.0f })
+			{
+				const FQuat Turn = FRotator(0.0f, Yaw, 0.0f).Quaternion() * FRotator(0.0f, 0.0f, 90.0f).Quaternion();
+				const int32 Index = Drips->AddInstance(FTransform(Turn, At, FVector(0.05, 3.5, 1.0)), true);
+				Drips->SetCustomDataValue(Index, 0, FMath::Frac(Along * 0.137), false);
+			}
+		}
+
 		const float Hundreds = Area.GetSize().X * Area.GetSize().Y / 1e6f;
 		for (int32 i = 0; i < FMath::RoundToInt(Hundreds * CardsPer100); ++i)
 		{
@@ -125,7 +146,7 @@ void ADecoyRain::BeginPlay()
 		for (int32 i = 0; i < FMath::RoundToInt(Hundreds * SplashesPer100); ++i)
 		{
 			const FVector At(Random.FRandRange(Area.Min.X, Area.Max.X), Random.FRandRange(Area.Min.Y, Area.Max.Y), Area.Min.Z + 1.2);
-			const int32 Index = Splashes->AddInstance(FTransform(FRotator(0.0f, Random.FRandRange(0.0f, 360.0f), 0.0f), At, FVector(Random.FRandRange(0.06f, 0.13f))), true);
+			const int32 Index = Splashes->AddInstance(FTransform(FRotator(0.0f, Random.FRandRange(0.0f, 360.0f), 0.0f), At, FVector(Random.FRandRange(0.08f, 0.20f))), true);
 			Splashes->SetCustomDataValue(Index, 0, Random.FRand(), false);
 		}
 	}

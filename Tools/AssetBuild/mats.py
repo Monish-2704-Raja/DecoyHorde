@@ -169,12 +169,13 @@ if not only or "mat" in only:
     s("M_Metal","Metal",Tint=(.18,.19,.2,1),Flat=.6); s("M_MetalGreen","Metal",Tint=(.1,.17,.14,1),Flat=.8); s("M_MetalRed","Metal",Tint=(.3,.05,.035,1),Flat=.9); s("M_MetalIn","Metal",Tint=(.4,.4,.38,1),Flat=.6,Wet=0)
     s("M_MetalYellow","Metal",Tint=(.62,.4,.04,1),Flat=.9)
     s("M_Rust","Rust",Wet=.6); s("M_Wood","Wood",Tint=(.6,.5,.42,1)); s("M_WoodDark","Wood",Tint=(.24,.17,.13,1)); s("M_WoodIn","Wood",Tint=(.55,.4,.3,1),Wet=0,Grime=.4); s("M_Roof","Roof",Tint=(.45,.45,.5,1))
-    s("M_Cloth","Cloth",Tint=(.3,.3,.3,1)); s("M_Bag","Cloth",Tint=(.03,.03,.035,1),Flat=1,RoughScale=.4,Wet=1,Tile=.5); s("M_Card","Wood",Tint=(.75,.6,.42,1),Flat=.3,Bump=.3)
+    s("M_Cloth","Cloth",Tint=(.3,.3,.3,1)); s("M_Bag","Cloth",Tint=(.016,.016,.019,1),Flat=1,RoughScale=.75,Wet=.55,Tile=.7); s("M_Card","Wood",Tint=(.75,.6,.42,1),Flat=.3,Bump=.3)
     s("M_Sand","Cloth",Tint=(.55,.47,.34,1),Grime=.7)
-    s("M_Brass","Metal",Tint=(1.3,.85,.35,1),Flat=.9,MetalSet=1,Wet=0,Grime=0,RoughScale=.7); s("M_ShellRed","Metal",Tint=(.6,.05,.04,1),Flat=.9,MetalSet=0,Wet=0,Grime=0)
-    s("M_GunMetal","Metal",Tint=(.16,.165,.18,1),Flat=.9,MetalSet=1,Wet=.25,Grime=.25,RoughScale=.8,Tile=.6,Bump=.5); s("M_GunWood","Wood",Tint=(.5,.27,.15,1),Wet=.2,Grime=.15,RoughScale=.75,Tile=2)
+    s("M_Brass","Metal",Tint=(1.3,.85,.35,1),Flat=.9,MetalSet=1,Wet=0,Grime=0,RoughScale=.7); s("M_ShellRed","Metal",Tint=(.22,.03,.022,1),Flat=.9,MetalSet=0,Wet=0,Grime=0)
+    s("M_GunMetal","Metal",Tint=(.13,.135,.15,1),Flat=.9,MetalSet=1,Wet=.25,Grime=.25,RoughScale=.85,Tile=5,Bump=.35); s("M_GunWood","Wood",Tint=(.10,.055,.033,1),Wet=.25,Grime=.35,RoughScale=.8,Tile=2)
+    s("M_GunFrame","Metal",Tint=(.05,.052,.055,1),Flat=1,MetalSet=.1,Wet=.2,Grime=.2,RoughScale=.9,Tile=8,Bump=.4); s("M_SightDot","Plaster",Tint=(1.6,1.5,1.2,1),Flat=1,Wet=0,Grime=0,Bump=0)
     s("M_GunGrip","Cloth",Tint=(.05,.05,.052,1),Flat=1,MetalSet=0,Wet=.1,Grime=.2,Tile=3)
-    s("M_PlayerArms","Cloth",Tint=(.1,.115,.13,1),Flat=.6,MetalSet=0,Wet=.35,Grime=.2,Tile=5)
+    s("M_PlayerArms","Cloth",Tint=(.011,.012,.014,1),Flat=.6,MetalSet=0,Wet=.1,Grime=.2,Tile=5)
     s("M_Rubber","Cloth",Tint=(.04,.04,.04,1),Flat=1,Tile=.4); s("M_Plastic","Plaster",Tint=(.35,.34,.3,1),Bump=.2,RoughScale=.6)
     s("M_Tile","Paving",Tint=(.5,.5,.46,1),Wet=.25,Grime=.5,Tile=1.5)
     p("surfaces")
@@ -189,21 +190,25 @@ float a=f*d*(.5+n)*Level*Power;
 return float4(Col.rgb*a,a);''',lambda g:[UV(g),TM(g),TX(g),("Level",g.scalar("Level",1)),("Power",g.scalar("Power",.05)),("Col",g.vec("Col",(1,.72,.4,1)))],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True)
     simple("M_Bulb","return float4(Col.rgb*Level*Power,1);",lambda g:[("Level",g.scalar("Level",1)),("Power",g.scalar("Power",30)),("Col",g.vec("Col",(1,.7,.38,1)))],BM.BLEND_OPAQUE,[("","rgb",EM)])
     simple("M_Rain",r'''
-float2 uv=float2(UV.x*1.6+CD*7.3,UV.y*.9+CD*3.1-Time*(1.9+CD*.5));
+float2 uv=float2(UV.x*.62+CD*7.3,UV.y*.9+CD*3.1-Time*(1.5+CD*.4));
 float4 a=Texture2DSample(TX,TXSampler,uv);
-float4 b=Texture2DSample(TX,TXSampler,float2(UV.x*2.9+CD*2.7,UV.y*1.5-Time*2.9+CD));
+float4 b=Texture2DSample(TX,TXSampler,float2(UV.x*.8+CD*2.7,UV.y*1.3-Time*2.1+CD));
 float s=a.r*.75+b.g*.45;
 float3 W=LWCHackToFloat(GetWorldPosition(Parameters));float dist=length(W-LWCHackToFloat(ResolvedView.WorldCameraOrigin));
 float e=smoothstep(0,.15,UV.x)*smoothstep(1,.85,UV.x)*smoothstep(0,.05,UV.y)*smoothstep(1,.9,UV.y);
-float k=s*e*smoothstep(60,220,dist)*Power;
-return float4(float3(.55,.66,.82)*k,k);''',lambda g:[UV(g),TM(g),CD(g),TX(g,"T_RainStreaks"),("Power",g.scalar("Power",.055))],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
+float k=s*e*smoothstep(40,200,dist)*lerp(1,.45,smoothstep(600,2500,dist))*Power;
+return float4(float3(.55,.66,.82)*k,k);''',lambda g:[UV(g),TM(g),CD(g),TX(g,"T_RainStreaks"),("Power",g.scalar("Power",.55))],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
     simple("M_RainSplash",r'''
 float t=frac(Time*(1.5+CD*.7)+CD*13.7);
 float2 d=(UV-.5)*2;float l=length(d);
 float ring=exp(-pow((l-t*.9)*14,2))*(1-t);
 float core=exp(-l*l*40)*smoothstep(.25,0,t)*2;
-float k=(ring+core)*.10;
+float k=(ring+core)*.34;
 return float4(float3(.6,.7,.85)*k,k);''',lambda g:[UV(g),TM(g),CD(g)],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],used_with_instanced_static_meshes=True)
+    simple("M_RainDrip",'''
+float t=Time*(1.1+CD*.5)+CD*17;float k=0;
+for(int i=0;i<3;i++){float y=frac(t+i*.37+CD*i);y*=y;float d=(UV.y-y);k=max(k,exp(-pow((UV.x-.5)*9,2))*smoothstep(-.035,0,d)*smoothstep(.004,0,d));}
+k*=.9;return float4(float3(.6,.7,.85)*k,k);''',lambda g:[UV(g),TM(g),CD(g)],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
     simple("M_FxSmoke","float4 t=Texture2DSample(TX,TXSampler,UV);float a=t.a*saturate(CD)*.5;return float4(float3(.16,.165,.18)*(.6+t.r*.6),a);",lambda g:[UV(g),CD(g),TX(g,"T_Puff")],BM.BLEND_TRANSLUCENT,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
     simple("M_FxBlood","float4 t=Texture2DSample(TX,TXSampler,UV);float a=saturate(t.a*1.3-(1-saturate(CD))*.5)*saturate(CD*1.5);return float4(float3(.085,.004,.003)*(.5+t.r),a);",lambda g:[UV(g),CD(g),TX(g,"T_Splat")],BM.BLEND_TRANSLUCENT,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
     simple("M_FxSpark","float2 d=abs(UV-.5)*2;float a=saturate(1-d.x)*saturate(1-d.y)*CD;return float4(float3(9,4,1.1)*a*a*4,a);",lambda g:[UV(g),CD(g)],BM.BLEND_ADDITIVE,[("","rgb",EM),("","a",OP)],two_sided=True,used_with_instanced_static_meshes=True)
@@ -239,7 +244,7 @@ float d=smoothstep(.35,.75,n.r*.7+n.g*.4);E=t.rgb*t.rgb*Glow*Level*lerp(1,.35,d)
         for mk,prop in (("rgb",MP.MP_BASE_COLOR),("a",OP)):
             q=g.n(unreal.MaterialExpressionComponentMask,r="r" in mk,g="g" in mk,b="b" in mk,a="a" in mk); ML.connect_material_expressions(c,"",q,""); g.out(q,"",prop)
         r=g.n(unreal.MaterialExpressionConstant,r=rough); g.out(r,"",MP.MP_ROUGHNESS); done(m)
-    decal("M_DecalBlood","float4 t=Texture2DSample(TX,TXSampler,UV);return float4(float3(.055,.003,.002)*(.4+t.r),saturate(t.a*1.2));","T_Splat",.16)
+    decal("M_DecalBlood","float4 t=Texture2DSample(TX,TXSampler,UV);return float4(float3(.018,.0016,.0012)*(.4+t.r),saturate(t.a*1.2));","T_Splat",.16)
     decal("M_DecalBullet","float4 t=Texture2DSample(TX,TXSampler,UV);return float4(t.rrr*.18,t.a);","T_Hole",.8)
     decal("M_DecalGrime","float4 t=Texture2DSample(TX,TXSampler,UV);return float4(float3(.012,.01,.008),t.a*.85);","T_Grime",.5)
     decal("M_DecalLitter","float4 t=Texture2DSample(TX,TXSampler,UV);return float4(t.rgb*.5,t.a);","T_Litter",.55)
@@ -250,7 +255,7 @@ if "extra" in only or not only:
     if E.does_directory_exist("/Game/Vehicles"): p("leftover",E.list_assets("/Game/Vehicles",True)[:5])
 
 if "extra" in only or not only:
-    for n,t,g,tx in (("M_CarGrey",(.34,.36,.38,1),.75,"Metal"),("M_CarBlue",(.05,.09,.17,1),.8,"Metal"),("M_CarRust",(.75,.6,.5,1),.7,"Rust"),("M_CarOlive",(.17,.18,.11,1),.9,"Metal")):
+    for n,t,g,tx in (("M_CarGrey",(.13,.14,.15,1),.75,"Metal"),("M_CarBlue",(.05,.09,.17,1),.8,"Metal"),("M_CarRust",(.75,.6,.5,1),.7,"Rust"),("M_CarOlive",(.045,.05,.03,1),.95,"Rust"),("M_CarOld",(.17,.18,.11,1),.9,"Metal")):
         inst(n,M,Color=T(f"T_{tx}_C"),Normal=T(f"T_{tx}_N"),Mask=T(f"T_{tx}_M"),Tint=t,Flat=.8 if tx=="Metal" else .1,MetalSet=.35,Wet=.9,Grime=g,RoughScale=.75,Bump=.25,Tile=1.5,GrimeTop=45)
 def skel(name,code,tex,params,props=(("Nrm",MP.MP_NORMAL),),blend=BM.BLEND_OPAQUE,shading=SM.MSM_DEFAULT_LIT,**k):
     m=mat(name,used_with_skeletal_mesh=True,blend_mode=blend,shading_model=shading,**k); g=G(m)
@@ -266,14 +271,14 @@ float2 uv=UV*Tile;
 float4 C=Texture2DSample(TC,TCSampler,uv);float2 nr=(Texture2DSample(TN,TNSampler,uv).rg*2-1)*Bump;
 float4 a=Texture2DSample(TX,TXSampler,UV*3.1);float4 b=Texture2DSample(TX,TXSampler,UV*9.3+.3);
 float g=dot(C.rgb,float3(.35,.5,.15));
-float3 col=lerp(g.xxx,C.rgb,.35)*Tint.rgb*1.7;
+float3 col=lerp(g.xxx,C.rgb,.35)*Tint.rgb*.95;
 col=lerp(col,col*float3(.62,.55,.75),saturate(VC.b*.8+a.r*.5-.45));
 col=lerp(col,col*float3(1.1,1.05,.6),smoothstep(.45,.8,a.r)*.5);
 float vein=smoothstep(.72,.93,b.b)*smoothstep(.35,.7,a.r+VC.b*.3);
 col=lerp(col,float3(.055,.045,.075),vein*.5);
-col*=lerp(1,.16,saturate(VC.g*(.75+a.g*.5)));
-float bl=saturate(smoothstep(.28,.62,VC.r*(.55+.9*b.r)+VC.r*VC.r*.25));
-float3 blood=lerp(float3(.075,.006,.004),float3(.018,.004,.003),b.g);
+col*=lerp(float3(1,1,1),float3(.11,.075,.08),saturate(VC.g*(.95+a.g*.6)));
+float bl=saturate(smoothstep(.34,.72,VC.r*(.35+1.15*b.r)+VC.r*VC.r*.12))*(.72+.28*a.g);
+float3 blood=lerp(float3(.040,.0035,.0025),float3(.009,.0025,.002),b.g);
 col=lerp(col,blood,bl*.93);
 Nrm=normalize(float3(nr*(1+bl),1));
 Ro=lerp(lerp(.5,.3,b.r*Wet),.2+b.g*.25,bl);Me=0;Op=1;
@@ -288,18 +293,20 @@ float3 base=Tint.rgb;
 float2 p=abs(frac(UV*Plaid.x)-.5);base=lerp(base,base*float3(.25,.2,.25),step(.25,p.x)*.5*Plaid.y+step(.25,p.y)*.5*Plaid.y);
 float3 col=base*(.45+g*1.5)*lerp(.65,1.2,a.r);
 col=lerp(col,float3(.022,.017,.011),saturate(VC.g*(.35+a.g*.8))*.8);
-float bl=smoothstep(.3,.6,VC.r*(.5+1.0*b.r));
-col=lerp(col,lerp(float3(.06,.005,.004),float3(.016,.004,.003),a.g),bl*.9);
-Nrm=normalize(float3(nr,1));Ro=lerp(.62,.34,saturate(bl+Wet*a.r));Me=0;
+float bl=smoothstep(.34,.66,VC.r*(.4+1.1*b.r));
+col=lerp(col,lerp(float3(.034,.0035,.003),float3(.009,.003,.0025),saturate(a.g*.7+b.g*.6)),bl*(.6+.35*b.b));
+float2 fu=UV*float2(3.1,7.3);float e=.006;float h0=Texture2DSampleLevel(TX,TXSampler,fu+a.r*.05,2).r;float hx=Texture2DSampleLevel(TX,TXSampler,fu+float2(e*3,0)+a.r*.05,2).r;float hy=Texture2DSampleLevel(TX,TXSampler,fu+float2(0,e*3)+a.r*.05,2).r;
+nr+=float2(h0-hx,h0-hy)*Fold;col*=lerp(.55,1.12,smoothstep(.25,.65,h0));
+Nrm=normalize(float3(nr,1));Ro=lerp(.78,.42,saturate(bl+Wet*a.r));Me=0;
 Op=1-step(.60,VC.b*.9+b.r*.28+a.g*.22);
 if(!Parameters.TwoSidedSign>0){}
-return col*.9;''',"Cloth",[("Tint",(.2,.2,.2,1)),("Plaid",(8,0,0,0)),("Tile",7.0),("Bump",.9),("Wet",.6)],blend=BM.BLEND_MASKED,two_sided=True)
-    for n,t,pl in (("M_ZShirtGrey",(.16,.165,.17,1),0),("M_ZJacketOlive",(.065,.07,.04,1),0),("M_ZJeans",(.035,.05,.085,1),0),("M_ZShirtWhite",(.42,.41,.37,1),0),("M_ZTrousers",(.035,.033,.033,1),0),("M_ZShirtRed",(.2,.035,.028,1),1.6),("M_ZJacketOrange",(.36,.1,.015,1),0),("M_ZCap",(.05,.045,.06,1),0),("M_ZShoe",(.028,.022,.018,1),0)): inst(n,cl,Tint=t,Plaid=(9,pl,0,0))
+return col*.62;''',"Cloth",[("Tint",(.2,.2,.2,1)),("Plaid",(8,0,0,0)),("Tile",7.0),("Bump",.9),("Wet",.6),("Fold",2.0)],blend=BM.BLEND_MASKED,two_sided=True)
+    for n,t,pl in (("M_ZShirtGrey",(.085,.088,.092,1),0),("M_ZJacketOlive",(.065,.07,.04,1),0),("M_ZJeans",(.035,.05,.085,1),0),("M_ZShirtWhite",(.17,.16,.135,1),0),("M_ZTrousers",(.035,.033,.033,1),0),("M_ZShirtRed",(.2,.035,.028,1),1.6),("M_ZJacketOrange",(.21,.055,.009,1),0),("M_ZCap",(.022,.022,.028,1),0),("M_ZShoe",(.028,.022,.018,1),0)): inst(n,cl,Tint=t,Plaid=(9,pl,0,0))
     skel("M_ZEye",r'''float2 d=UV-.5;float l=length(d);float4 a=Texture2DSample(TX,TXSampler,UV*2.1);
 float3 col=lerp(float3(.50,.47,.40),float3(.30,.05,.035),smoothstep(.16,.5,l)*.8*a.b+smoothstep(.2,.5,l)*.25);
 float iris=smoothstep(.17,.145,l);col=lerp(col,float3(.42,.46,.46)*(.7+.5*a.r),iris);col=lerp(col,float3(.25,.28,.29),smoothstep(.06,.04,l));col=lerp(col,col*.45,smoothstep(.02,.0,abs(l-.15)));
 Nrm=float3(0,0,1);Ro=.12;Me=0;Op=1;return col;''',"Flesh",[("Tint",(1,1,1,1))])
     skel("M_ZTeeth",r'''float4 a=Texture2DSample(TX,TXSampler,UV*5);float3 col=lerp(float3(.30,.24,.13),float3(.10,.045,.02),a.r);col=lerp(col,float3(.05,.006,.004),smoothstep(.3,.6,VC.r*(.3+a.g)));Nrm=float3(0,0,1);Ro=.25;Me=0;Op=1;return col;''',"Flesh",[("Tint",(1,1,1,1))])
     skel("M_ZHair",r'''float4 a=Texture2DSample(TX,TXSampler,float2(UV.x*1.7+VC.r*9,UV.y*.12+VC.r));float e=abs(UV.x-.5)*2;
-Nrm=normalize(float3((a.g-.5)*1.5,0,1));Ro=.33;Me=0;Op=step(e+UV.y*.55,.45+a.g*.9);return Tint.rgb*(.5+a.g);''',"Cloth",[("Tint",(.018,.013,.009,1))],blend=BM.BLEND_MASKED,two_sided=True)
+Nrm=normalize(float3((a.g-.5)*1.5,0,1));Ro=.5;Me=0;Op=step(e+UV.y*.55,.5+a.g*.9);return Tint.rgb*(.5+a.g);''',"Cloth",[("Tint",(.018,.013,.009,1))],blend=BM.BLEND_MASKED,two_sided=True)
     p("zombie mats")

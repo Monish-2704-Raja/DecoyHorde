@@ -62,6 +62,7 @@ protected:
 	FVector FirstPersonMeshBase = FVector::ZeroVector;
 	FRotator LightLag = FRotator::ZeroRotator;
 	float FirstPersonMeshBaseZ = 0.0f;
+	FVector2D GunView = FVector2D::ZeroVector;
 	float CurrentViewDrop = 0.0f;
 	float DistanceSinceStep = 0.0f;
 

@@ -149,7 +149,7 @@ def ground():
     for a in (3000,3400,4800,5200):
         for s in (1,): b.b2("M_Concrete",(a-10 if a in(3000,4800) else a-10,372,-10),(a+10,640,13.5),b=2)
     b.bake()
-if "props" in only: props(); p("props",time.time()-t0)
+if "props" in only: props(); pistol(); p("props",time.time()-t0)
 if "bld" in only:
     buildings(); b=B("SM_ShopRoom"); b.push((SX0,-600,0)); shopground(b); b.pop(); b.bake(); gate(); ground(); p("bld",time.time()-t0)
 
@@ -167,7 +167,9 @@ if "bp" in only:
     for k,v in dict(magazine_size=6,spare_rounds=0,refire_rate=.95,firing_recoil=-1.2,damage=17.0,pellets_per_shot=8,spread_half_angle=3.4,full_auto=False,range=3500.0,display_name="Shotgun",mesh_name="SM_Shotgun",muzzle_offset_local=V3(0,77,7.2),eject_offset_local=V3(2.2,9,7),heavy=True,fire_sound="S_ShotgunShot",reload_sound="S_ShotgunReload").items(): st(k,v)
     a=unreal.load_class(None,"/Game/Variant_Shooter/Anims/ABP_FP_Weapon.ABP_FP_Weapon_C"); p("abp",a)
     if a: st("first_person_anim_instance_class",a)
-    unreal.BlueprintEditorLibrary.compile_blueprint(E.load_asset(BP)); E.save_asset(BP,False)
+    st("mesh_offset",unreal.Transform(location=V3(0,0,0),rotation=unreal.Rotator(0,0,0),scale=V3(.92,.92,.92)))
+    pd.set_editor_property("mesh_name","SM_Pistol"); pd.set_editor_property("mesh_offset",unreal.Transform(location=V3(0,2,5.2),rotation=unreal.Rotator(0,0,0),scale=V3(1,1,1))); pd.set_editor_property("muzzle_offset_local",V3(0,14.2,3.8)); pd.set_editor_property("eject_offset_local",V3(1.4,4.4,5))
+    for q in (BP,R+"/Blueprints/BP_DecoyPistol"): unreal.BlueprintEditorLibrary.compile_blueprint(E.load_asset(q)); E.save_asset(q,False)
 
 # ---------- level
 if "level" in only: exec(open(S+"/place.py").read()); p("level",time.time()-t0)

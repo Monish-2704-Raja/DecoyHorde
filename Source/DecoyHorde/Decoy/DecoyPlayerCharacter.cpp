@@ -33,8 +33,11 @@ ADecoyPlayerCharacter::ADecoyPlayerCharacter()
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(GetFirstPersonCameraComponent());
 	Flashlight->SetRelativeLocation(FVector(52.0f, 12.0f, -6.0f));
-	Flashlight->SetIntensityUnits(ELightUnits::Candelas);
-	Flashlight->SetIntensity(900.0f);
+	// an even beam: near walls do not burn out and the far end of the street still shows
+	Flashlight->SetUseInverseSquaredFalloff(false);
+	Flashlight->SetLightFalloffExponent(3.5f);
+	Flashlight->SetIntensityUnits(ELightUnits::Unitless);
+	Flashlight->SetIntensity(10.0f);
 	Flashlight->SetAttenuationRadius(3200.0f);
 	Flashlight->SetInnerConeAngle(7.0f);
 	Flashlight->SetOuterConeAngle(24.0f);
@@ -97,6 +100,11 @@ void ADecoyPlayerCharacter::TickView(float DeltaSeconds)
 	const float Up = -FMath::Abs(FMath::Sin(BobPhase)) * 2.6f * BobAmount + Breath;
 	const float Side = FMath::Sin(BobPhase) * 1.3f * BobAmount;
 	GetFirstPersonMesh()->SetRelativeLocation(FirstPersonMeshBase + FVector(Side, 0.0f, Up - CurrentViewDrop));
+
+	// along the head bone X is up and Y is forward
+	const ADecoyGun* Held = Cast<ADecoyGun>(CurrentWeapon);
+	GunView = FMath::Vector2DInterpTo(GunView, Held ? Held->ViewShift() : FVector2D::ZeroVector, DeltaSeconds, 8.0f);
+	GetFirstPersonCameraComponent()->SetRelativeLocation(FVector(-2.8 + GunView.X, 5.89 - GunView.Y, 0.0));
 
 	// recoil comes back by itself
 	if (Controller && !IsDead())

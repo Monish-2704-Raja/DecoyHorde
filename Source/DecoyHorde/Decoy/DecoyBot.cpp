@@ -11,6 +11,8 @@
 #include "Engine/World.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "EngineUtils.h"
+#include "Components/SpotLightComponent.h"
+#include "Engine/SpotLight.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -325,6 +327,31 @@ void UDecoyBot::Tour()
 	}
 	APlayerController* PC = Cast<APlayerController>(GetOwner());
 	PC->SetViewTarget(Shots[Index]);
+	// the close-ups get the flashlight, as the player would see them
+	static TWeakObjectPtr<ASpotLight> Torch;
+	if (!Torch.IsValid())
+	{
+		Torch = GetWorld()->SpawnActor<ASpotLight>();
+		Torch->SetMobility(EComponentMobility::Movable);
+		USpotLightComponent* Light = Torch->SpotLightComponent;
+		if (const ADecoyPlayerCharacter* Pawn = Cast<ADecoyPlayerCharacter>(PC->GetPawn()))
+		{
+			if (const USpotLightComponent* From = Pawn->FindComponentByClass<USpotLightComponent>())
+			{
+				Light->SetUseInverseSquaredFalloff(From->bUseInverseSquaredFalloff);
+				Light->SetLightFalloffExponent(From->LightFalloffExponent);
+				Light->SetIntensityUnits(From->IntensityUnits);
+				Light->SetIntensity(From->Intensity);
+				Light->SetAttenuationRadius(From->AttenuationRadius);
+				Light->SetInnerConeAngle(From->InnerConeAngle);
+				Light->SetOuterConeAngle(From->OuterConeAngle);
+				Light->SetLightColor(From->GetLightColor());
+			}
+		}
+	}
+	const bool bTorch = Shots[Index]->Tags.Last().ToString().Contains(TEXT("_z"));
+	Torch->SetActorLocationAndRotation(Shots[Index]->GetActorLocation() + Shots[Index]->GetActorRightVector() * 14.0 - FVector(0.0, 0.0, 10.0), Shots[Index]->GetActorRotation());
+	Torch->SpotLightComponent->SetVisibility(bTorch);
 	if (PC->GetHUD())
 	{
 		PC->GetHUD()->bShowHUD = false;

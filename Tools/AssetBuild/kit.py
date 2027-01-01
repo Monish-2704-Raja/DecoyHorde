@@ -81,18 +81,22 @@ class B:
                 if r0<.01: pts,ns,us=pts[1:],ns[1:],us[1:]
                 elif r1<.01: pts,ns,us=pts[:3],ns[:3],us[:3]
                 s.poly(mat,pts,uvs=us,nrms=ns,col=col)
-    def blob(s,mat,c,r,seed=0,rough=.18,seg=14,col=None):
-        """lumpy ball, for bags and rubble"""
-        rn=random.Random(seed); ph=[(rn.uniform(0,6.3),rn.randint(2,5),rn.randint(1,4)) for _ in range(4)]; col=s.tint if col is None else col
+    def blob(s,mat,c,r,seed=0,rough=.18,seg=22,col=None):
+        """a lumpy, creased ball that sags on the ground, for bags and rubble"""
+        rn=random.Random(seed); ph=[(rn.uniform(0,6.3),rn.randint(2,5),rn.randint(1,4)) for _ in range(4)]; cr=[(rn.uniform(0,6.3),rn.randint(6,11),rn.uniform(-3,3)) for _ in range(3)]; col=s.tint if col is None else col; h=seg//2+1
         def P(i,j):
-            t,f=math.pi*i/(seg//2+1),2*math.pi*j/seg; k=1+rough*sum(math.sin(a+f*m)*math.sin(t*n_) for a,m,n_ in ph)/1.6
-            return (c[0]+r[0]*k*math.sin(t)*math.cos(f),c[1]+r[1]*k*math.sin(t)*math.sin(f),c[2]+r[2]*k*math.cos(t))
-        for i in range(seg//2+1):
+            j%=seg; t,f=math.pi*i/h,2*math.pi*j/seg; k=1+rough*(sum(math.sin(a+f*m)*math.sin(t*n_) for a,m,n_ in ph)/1.6+math.sin(t)*sum(-abs(math.sin(a+f*m*.5+t*q)) for a,m,q in cr)*.28)
+            z=r[2]*k*math.cos(t); z=z if z>-r[2]*.62 else -r[2]*.62
+            return (c[0]+r[0]*k*math.sin(t)*math.cos(f),c[1]+r[1]*k*math.sin(t)*math.sin(f),c[2]+z)
+        def NN(i,j):
+            if i in (0,h): return (0,0,1 if i==0 else -1)
+            a_,b_=sub(P(i+1,j),P(i-1,j)),sub(P(i,j+1),P(i,j-1)); n=norm(cross(a_,b_)); q=sub(P(i,j),c); return n if sum(x*y for x,y in zip(n,q))>0 else mulS(n,-1)
+        for i in range(h):
             for j in range(seg):
-                q=[P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)]; 
-                if i==0: q=[q[0],q[1],q[2]]
-                elif i==seg//2: q=[q[0],q[1],q[3]]
-                ns=[norm((z[0]-c[0],z[1]-c[1],z[2]-c[2])) for z in q]; s.poly(mat,q,uvs=[(math.atan2(n[1],n[0])*.4,n[2]*.5) for n in ns],nrms=ns,col=col)
+                ix=[(i,j),(i+1,j),(i+1,j+1),(i,j+1)]
+                if i==0: ix=ix[:3]
+                elif i==h-1: ix=[ix[0],ix[1],ix[3]]
+                s.poly(mat,[P(*q) for q in ix],uvs=[(q[1]/seg*2.5,q[0]/h*1.2) for q in ix],nrms=[NN(*q) for q in ix],col=col)
     def quad(s,mat,pts,uvs,col=1.0,nrm=None): s.poly(mat,pts,uvs=uvs,col=col,nrm=nrm)
     def bake(s,collide=True,nanite=False):
         dm=unreal.DynamicMesh(); mats=[]; tris=0
@@ -379,3 +383,36 @@ def props():
     for k in range(3): b.tube("M_Rubber",[(k*9,-600+i*100,-(60+k*22)*math.sin(math.pi*i/12)) for i in range(13)],1.3-.2*k,5,caps=False)
     b.bake(False)
     b=B("SM_Mattress"); b.box("M_Sand",(0,0,62),(96,20,126),b=7,roll=14); b.bake()
+
+def pistol():
+    """compact 9 mm pistol, muzzle along +Y, origin at the top of the grip"""
+    b=B("SM_Pistol"); g="M_GunMetal"; k="M_GunGrip"; f="M_GunFrame"
+    def prism(mat,outline,x,bev=.25):   # outline in (y,z), convex, counted around
+        n=len(outline); cy=sum(a for a,_ in outline)/n; cz=sum(a for _,a in outline)/n
+        ins=[(cy+(a-cy)*(1-bev/max(.8,math.hypot(a-cy,c-cz))),cz+(c-cz)*(1-bev/max(.8,math.hypot(a-cy,c-cz)))) for a,c in outline]
+        for s_ in (-1,1):
+            b.poly(mat,[(s_*x,a,c) for a,c in ins],nrm=(s_,0,0))
+            for i in range(n):
+                p0,p1=outline[i],outline[(i+1)%n]; q0,q1=ins[i],ins[(i+1)%n]; e=norm((0,(p0[0]+p1[0])/2-cy,(p0[1]+p1[1])/2-cz)); b.poly(mat,[(s_*(x-bev),*p0),(s_*(x-bev),*p1),(s_*x,*q1),(s_*x,*q0)],nrm=norm((s_*.7,e[1]*.7,e[2]*.7)))
+        for i in range(n):
+            p0,p1=outline[i],outline[(i+1)%n]; d=(p1[0]-p0[0],p1[1]-p0[1]); m=((p0[0]+p1[0])/2-cy,(p0[1]+p1[1])/2-cz); nn=(d[1],-d[0]); nn=nn if nn[0]*m[0]+nn[1]*m[1]>0 else (-nn[0],-nn[1]); b.poly(mat,[(-x+bev,*p0),(x-bev,*p0),(x-bev,*p1),(-x+bev,*p1)],nrm=norm((0,*nn)))
+    # slide with a faceted top, serrations at both ends, ejection port and barrel
+    prism(g,[(-4.6,2.3),(13.2,2.3),(13.6,3.0),(13.6,4.6),(13.1,5.2),(-4.2,5.2),(-4.9,4.5)],1.28,.32)
+    for i in range(7): b.b2("M_Rubber",(-1.31,-4.0+i*.62,2.7),(1.31,-3.72+i*.62,4.75),b=0)
+    for i in range(5): b.b2("M_Rubber",(-1.31,10.1+i*.62,2.7),(1.31,10.38+i*.62,4.75),b=0)
+    b.b2("M_MetalIn",(.35,2.6,3.7),(1.34,6.2,5.24),b=.08); b.b2("M_Rubber",(.3,2.45,3.6),(1.315,6.35,5.225),b=0)
+    b.tube(g,[(0,13.2,3.8),(0,14.1,3.8)],.72,16); b.tube("M_Rubber",[(0,14.0,3.8),(0,14.13,3.8)],.46,14); b.tube(g,[(0,13.2,2.65),(0,13.75,2.65)],.38,10)
+    b.b2(g,(-.18,12.2,5.15),(.18,13.0,5.85),b=.05); b.b2("M_SightDot",(-.1,12.17,5.55),(.1,12.2,5.78),b=0)
+    for x in (-.62,.62): b.b2(g,(x-.38,-4.1,5.15),(x+.38,-3.3,5.9),b=.06); b.b2("M_SightDot",(x-.1,-4.13,5.5),(x+.1,-4.1,5.72),b=0)
+    b.tube(g,[(0,-4.6,3.3),(0,-5.5,3.9)],.4,8)
+    # frame, rail, trigger guard, controls
+    prism(f,[(-4.9,1.2),(-4.2,2.35),(12.6,2.35),(12.6,1.1),(6.5,.9),(3.4,.2),(-3.9,.2)],1.18,.25)
+    for i in range(3): b.b2("M_Rubber",(-1.22,8.0+i*1.4,1.15),(1.22,8.45+i*1.4,1.6),b=0)
+    b.tube(f,[(0,7.0,1.2),(0,7.5,-1.1),(0,6.8,-2.3),(0,4.6,-2.6),(0,2.6,-2.2),(0,2.2,-1.0)],.42,8); b.tube(g,[(0,4.6,.8),(0,4.0,-.5),(0,4.35,-1.6)],.34,8)
+    b.b2(g,(-1.42,-1.6,1.35),(-1.15,2.2,1.85),b=.1); b.b2(g,(-1.42,-3.6,1.5),(-1.15,-2.5,2.0),b=.1); b.tube(g,[(-1.4,1.0,-.6),(-1.1,1.0,-.6)],.42,10)
+    # raked grip with panels and magazine floor
+    prism(k,[(-4.3,.9),(1.9,.9),(1.6,-1.6),(-.1,-8.2),(-5.2,-8.6),(-5.3,-5.6),(-4.0,-1.9)],1.5,.5)
+    for r in range(9):
+        for c in range(5): y=-3.3+c*.95-r*.20; z=-1.4-r*.72; b.box(k,(1.5,y,z),(.16,.55,.42),b=.05,roll=45); b.box(k,(-1.5,y,z),(.16,.55,.42),b=.05,roll=45)
+    for i in range(6): b.b2(k,(-1.05,1.45-.24*i-.3,-1.6-i*1.02),(1.05,1.72-.24*i-.2,-1.1-i*1.02),b=.12)
+    b.b2(f,(-1.45,-5.6,-9.4),(1.45,.3,-8.5),b=.25); b.bake(False)

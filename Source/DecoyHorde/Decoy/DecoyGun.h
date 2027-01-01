@@ -60,6 +60,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Looks")
 	bool bHeavy = false;
 
+	/** Camera shift that keeps the near arm of a long gun out of the picture: up, back */
+	UPROPERTY(EditAnywhere, Category="Looks")
+	FVector2D LongGunView = FVector2D(7.5, 0.0);
+
+public:
+	FVector2D ViewShift() const { return bHeavy ? LongGunView : FVector2D::ZeroVector; }
+
+protected:
 	UPROPERTY(EditAnywhere, Category="Looks")
 	FString FireSound = TEXT("S_PistolShot");
 

@@ -67,7 +67,7 @@ public:
 
 	/** Streak cards and splashes for every 100 square metres */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rain")
-	float CardsPer100 = 9.0f;
+	float CardsPer100 = 11.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rain")
 	float SplashesPer100 = 130.0f;
@@ -81,6 +81,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category="Rain")
 	TObjectPtr<UInstancedStaticMeshComponent> Splashes;
+
+	/** Water running off ledges and awnings */
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Drips;
 };
 
 /** Gives a weapon when the player walks over it */

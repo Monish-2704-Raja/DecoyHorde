@@ -49,11 +49,13 @@ PL,SP=unreal.PointLight,unreal.SpotLight
 WARM=(1,.56,.24); COLD=(.45,.75,1); 
 light(PL,(SX0+440,-900,290),34,WARM,900,shadow=True,vol=1.5,name="ShopLamp"); light(SP,(SX0+400,-760,300),230,WARM,1500,90,-38,True,48,3.0,name="ShopSpill"); light(SP,(SX0+430,-1060,300),120,(1,.8,.55),500,0,-90,False,40,1,name="CounterLight")
 sm("SM_Bulb",(SX0+440,-900,296),folder="Lamps",collide=False); sm("SM_Bulb",(SX0+430,-1060,310),folder="Lamps",collide=False)
+# faint moonlit fill so that the alleys read
+for q in ((3200,900,420),(3200,1500,420),(3900,2000,440),(4700,2000,440),(5000,1500,420),(5000,900,420)): light(PL,q,7,(.42,.58,1),1100,vol=1.2,name="AlleyFill")
 light(PL,(-340,0,262),11,(1,.7,.4),800,shadow=True,vol=1.2,name="HallLamp"); light(SP,(-180,0,255),70,(1,.68,.38),1400,0,-22,True,40,3.0,name="DoorSpill"); sm("SM_Bulb",(-340,0,284),folder="Lamps",collide=False)
 # red hotel, green pharmacy, blue laundry signs
 light(PL,(760,520,300),10,(1,.08,.05),700,vol=2.5,name="HotelGlow"); light(PL,(2480,520,300),9,(.15,1,.5),700,vol=2.2,name="PharmacyGlow"); light(PL,(1250,-520,290),9,(.3,.6,1),700,vol=2,name="LaundryGlow")
 # floodlights behind the gate make silhouettes of the horde
-light(SP,(6260,-250,520),1900,(.72,.86,1),3600,172,-13,True,30,.55,20,name="Flood1"); light(SP,(6260,300,520),1100,(.72,.86,1),3200,188,-12,False,26,.45,20,name="Flood2")
+light(SP,(6260,-250,520),2600,(.72,.86,1),3600,172,-13,True,30,.7,20,name="Flood1"); light(SP,(6260,300,520),1100,(.72,.86,1),3200,188,-12,False,26,.45,20,name="Flood2")
 for y in (-250,300):
     sm("SM_Barrel",(6300,y,0)); 
     a=sm("SM_Bulb",(6250,y,522),sc=(1.4,2.6,2.0),collide=False); 
@@ -105,7 +107,7 @@ def sports(x,y,yaw,z=0,roll=0,pitch=0,wheels=(1,1,1,1)):
     for (wx,wy),on in zip(((136,80),(136,-80),(-128,80),(-128,-80)),wheels):
         if on: sm(SC+"SM_SportsCar_Wheel",(x+wx*math.cos(r)-wy*math.sin(r),y+wx*math.sin(r)+wy*math.cos(r),z+34),yaw+(0 if wy>0 else 180),folder="Cars")
 def offroad(x,y,yaw,z=0,roll=0,pitch=0):
-    sm(OF+"SM_Offroad_Body",(x,y,z),yaw,pitch,roll,folder="Cars",mats=paint(OF+"SM_Offroad_Body","Main","M_CarOlive")); r=math.radians(yaw)
+    sm(OF+"SM_Offroad_Body",(x,y,z),yaw,pitch,roll,folder="Cars",mats={0:"M_CarOlive",2:"M_CarOlive",3:"M_Metal"}); r=math.radians(yaw)
     for wx,wy in ((142,95),(142,-95),(-142,95),(-142,-95)): sm(OF+"SM_Offroad_Tire",(x+wx*math.cos(r)-wy*math.sin(r),y+wx*math.sin(r)+wy*math.cos(r),z+48),yaw+(0 if wy>0 else 180),folder="Cars")
 for n in (SC+"SM_SportsCar",SC+"SM_SportsCar_Wheel",OF+"SM_Offroad_Body",OF+"SM_Offroad_Tire"): bb=E.load_asset(n).get_bounds(); p(n,bb.origin,bb.box_extent)
 sports(1120,262,4); offroad(2120,250,176); sports(2560,-120,-52); sports(3800,-268,181); offroad(4330,150,64)
@@ -141,6 +143,6 @@ for x,y,s in ((900,-120,90),(1260,40,60),(2240,-500,80),(2600,40,110),(4480,-190
 decal("M_DecalBlood",(430,598,150),60,wallyaw=90); decal("M_DecalBlood",(2990,980,140),75,wallyaw=180); decal("M_DecalBlood",(5060,-598,150),70,wallyaw=-90)
 # ---------- tour cameras
 def shot(n,pos,yaw,pitch=0,fov=80): a=spawn(unreal.CameraActor,pos,yaw,pitch,tags=["Shot","Shot_"+n],name="Shot_"+n,folder="Shots"); k=a.get_component_by_class(unreal.CameraComponent); k.set_field_of_view(fov); k.set_editor_property("constrain_aspect_ratio",False)
-shot("0_face",(735,62,160),180,2,42); shot("0_body",(900,20,120),172,-2,45); shot("0_z2",(1540,160,140),0,-3,50); shot("0_z3",(4960,40,140),0,0,50); shot("1_hall",(-600,-60,165),4,-3); shot("1_door",(-60,0,165),2); shot("2_street",(420,-60,165),4); shot("2_mid",(1500,120,165),-18); shot("2_shop",(2230,-250,165),-95); shot("2_inside",(2230,-700,165),-98,-6); shot("2_back",(2900,-100,165),172); shot("3_block",(3500,60,165),0); shot("3_gate",(4880,30,165),2,2,70)
+shot("0_z1",(830,60,150),180,0,50); shot("0_z2",(1540,160,145),0,-3,50); shot("0_z3",(4900,40,145),0,-2,55); shot("0_z4",(2230,-540,150),88,0,50); shot("0_z5",(2770,180,150),0,0,50); shot("1_hall",(-600,-60,165),4,-3); shot("1_door",(-60,0,165),2); shot("2_street",(420,-60,165),4); shot("2_mid",(1500,120,165),-18); shot("2_shop",(2230,-250,165),-95); shot("2_inside",(2230,-700,165),-98,-6); shot("2_back",(2900,-100,165),172); shot("3_block",(3500,60,165),0); shot("3_gate",(4880,30,165),2,2,70)
 shot("4_alleyA",(3200,520,165),92); shot("4_lane",(3450,2030,165),-4); shot("4_alleyB",(5000,1750,165),-90); shot("4_exit",(5350,40,165),0)
 les.save_current_level() ; p("saved",len(eas.get_all_level_actors()))
