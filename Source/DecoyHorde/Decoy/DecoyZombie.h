@@ -164,7 +164,7 @@ public:
 	EDecoyNoise GetLastHeard() const { return LastHeard; }
 
 	UFUNCTION(BlueprintPure, Category="AI")
-	FVector GetTargetLocation() const { return TargetLocation; }
+	FVector GetGoalLocation() const { return TargetLocation; }
 
 	UFUNCTION(BlueprintPure, Category="Health")
 	bool IsDead() const { return State == EDecoyZombieState::Dead; }
